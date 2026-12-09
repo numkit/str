@@ -1,0 +1,313 @@
+// src/str_base_hex.cpp
+//
+// Radix and IEEE-754 hex conversions backed by keel::format_u64 / keel::parse_u64.
+
+#include "str_internal.hpp"
+
+#include <keel/algo.h>
+#include <keel/arena.h>
+#include <keel/array.h>
+#include <keel/bits.h>
+#include <keel/core.h>
+#include <keel/format.h>
+#include <keel/memory.h>
+#include <keel/number.h>
+#include <keel/ref.h>
+#include <keel/string.h>
+#include <keel/utf8.h>
+
+#include <numkit/value/argcheck.hpp>
+#include <numkit/value/error.hpp>
+#include <numkit/value/value.hpp>
+
+namespace numkit::str {
+
+namespace {
+
+keel::String toBaseString(keel::u64 v, keel::i32 base, keel::i32 minWidth,
+                          keel::Allocator *alloc = keel::default_allocator())
+{
+    char buf[72];
+    const keel::usize n = keel::format_u64(v, base, true, buf, sizeof(buf));
+    const keel::usize minW = (minWidth > 0) ? keel::as<keel::usize>(minWidth) : 0u;
+    keel::String out(alloc);
+    if (n < minW) {
+        out.resize(minW - n, '0');
+    }
+    out.append(keel::StringRef(buf, n));
+    return out;
+}
+
+Value vecToBaseMatrix(const Value &d, keel::i32 base, keel::i32 minWidth, keel::Allocator *mr)
+{
+    const keel::usize n = d.numel();
+    if (n == 0u) return Value::fromString("", mr);
+    if (n == 1u) {
+        const keel::f64 v = d.toScalar();
+        if (v < 0.0) {
+            throw Error("dec2*: value must be non-negative",
+                        0, 0, "dec2", "", "numkit:dec2:negative");
+        }
+        return Value::fromString(
+            toBaseString(keel::as<keel::u64>(v), base, minWidth), mr);
+    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    auto *salloc = scratch.allocator();
+    keel::Array<keel::String> rows(salloc);
+    rows.reserve(n);
+    const auto dv = d.viewDouble(scratch);
+    keel::i32 maxW = minWidth;
+    detail::forEachIndex(n, [&](keel::usize i) {
+        const keel::f64 v = dv[i];
+        if (v < 0.0) {
+            throw Error("dec2*: value must be non-negative",
+                        0, 0, "dec2", "", "numkit:dec2:negative");
+        }
+        rows.push_back(toBaseString(keel::as<keel::u64>(v), base, 0, salloc));
+        maxW = keel::max<keel::i32>(maxW, keel::as<keel::i32>(rows.back().size()));
+    });
+    auto m = Value::matrixUninit(n, keel::as<keel::usize>(maxW), ValueType::CHAR, mr);
+    char *dst = m.charDataMut();
+    detail::forEachIndex(n, [&](keel::usize r) {
+        const keel::i32 pad = maxW - keel::as<keel::i32>(rows[r].size());
+        detail::forEachIndex(keel::as<keel::usize>(pad), [&](keel::usize c) {
+            dst[c * n + r] = '0';
+        });
+        detail::forEachRange(keel::as<keel::usize>(pad), keel::as<keel::usize>(maxW), [&](keel::usize c) {
+            dst[c * n + r] = rows[r][c - keel::as<keel::usize>(pad)];
+        });
+    });
+    return m;
+}
+
+keel::f64 hexBitsToDouble(keel::StringRef raw)
+{
+    char h[16];
+    keel::usize hlen = 0u;
+    keel::for_each(raw.data(), raw.size(), [&](char c) {
+        if (keel::is_ascii_space(c)) return;
+        if (!keel::is_ascii_hex_digit(c)) {
+            throw Error(keel::format("hex2num: invalid hex digit '{}'", c),
+                        0, 0, "hex2num", "", "numkit:hex2num:badDigit");
+        }
+        if (hlen < 16u) h[hlen++] = c;
+    });
+    detail::forEachRange(hlen, 16u, [&](keel::usize i) { h[i] = '0'; });
+    const auto parsed = keel::parse_u64(keel::StringRef(h, 16u), 16);
+    if (parsed.is_err()) {
+        throw Error("hex2num: invalid hex literal",
+                    0, 0, "hex2num", "", "numkit:hex2num:badDigit");
+    }
+    return keel::bit_cast<keel::f64>(parsed.value());
+}
+
+keel::u64 parseBaseN(keel::StringRef s, keel::i32 base)
+{
+    keel::ArenaTemp scratch = keel::get_scratch(nullptr);
+    keel::String cleaned(scratch.allocator());
+    cleaned.reserve(s.size());
+    keel::for_each(s.data(), s.size(), [&](char c) {
+        if (!keel::is_ascii_space(c)) cleaned.push_back(c);
+    });
+    if (cleaned.empty()) return 0u;
+    if (cleaned[0] == '+' || cleaned[0] == '-') {
+        throw Error(keel::format("base2dec: invalid digit '{}'", cleaned[0]),
+                    0, 0, "base2dec", "", "numkit:base2dec:badDigit");
+    }
+    const auto parsed = keel::parse_u64(cleaned.as_ref(), base);
+    if (parsed.is_err()) {
+        const keel::usize off = parsed.error().offset;
+        const char bad = (off < cleaned.size()) ? cleaned[off] : '?';
+        throw Error(keel::format("base2dec: digit '{}' invalid for base {}", bad, base),
+                    0, 0, "base2dec", "", "numkit:base2dec:badDigit");
+    }
+    return parsed.value();
+}
+
+Value base2decFixed(const Value &s, keel::i32 base, keel::Allocator *mr)
+{
+    const keel::usize rows = keel::as<keel::usize>(s.dims().rows());
+    if (s.type() == ValueType::CHAR && rows > 1u) {
+        const keel::usize cols = s.numel() / rows;
+        const char *src = s.charData();
+        Value out = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
+        keel::f64 *od = out.doubleDataMut();
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        keel::String row(scratch.allocator());
+        row.reserve(cols);
+        detail::forEachIndex(rows, [&](keel::usize r) {
+            row.clear();
+            detail::forEachIndex(cols, [&](keel::usize c) { row.push_back(src[c * rows + r]); });
+            od[r] = keel::as<keel::f64>(parseBaseN(row.as_ref(), base));
+        });
+        return out;
+    }
+    if (s.isCell() || (s.isString() && !s.isScalar())) {
+        Value out = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
+        keel::f64 *od = out.doubleDataMut();
+        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+            const keel::StringRef sr = s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i);
+            od[i] = keel::as<keel::f64>(parseBaseN(sr, base));
+        });
+        return out;
+    }
+    return Value::scalar(keel::as<keel::f64>(parseBaseN(s.asStringRef(), base)), mr);
+}
+
+} // namespace
+
+Value dec2bin(const Value &d, keel::i32 minDigits, keel::Allocator *mr)
+{
+    return vecToBaseMatrix(d, 2, minDigits, mr);
+}
+
+Value dec2bin(const Value &d, const Value &minDigits, keel::Allocator *mr)
+{
+    const keel::i32 n = (!minDigits.isEmpty())
+        ? argcheck::expectedInteger(
+            argcheck::expectedReal(minDigits, 2, "n", "dec2bin"), 2, "n", "dec2bin")
+        : 0;
+    return dec2bin(d, n, mr);
+}
+
+Value dec2hex(const Value &d, keel::i32 minDigits, keel::Allocator *mr)
+{
+    return vecToBaseMatrix(d, 16, minDigits, mr);
+}
+
+Value dec2hex(const Value &d, const Value &minDigits, keel::Allocator *mr)
+{
+    const keel::i32 n = (!minDigits.isEmpty())
+        ? argcheck::expectedInteger(
+            argcheck::expectedReal(minDigits, 2, "n", "dec2hex"), 2, "n", "dec2hex")
+        : 0;
+    return dec2hex(d, n, mr);
+}
+
+Value dec2base(const Value &d, keel::i32 base, keel::i32 minDigits, keel::Allocator *mr)
+{
+    if (base < 2 || base > 36) {
+        throw Error("dec2base: base must be in 2..36",
+                    0, 0, "dec2base", "", "numkit:dec2base:badBase");
+    }
+    return vecToBaseMatrix(d, base, minDigits, mr);
+}
+
+Value dec2base(const Value &d, const Value &baseVal, const Value &minDigits, keel::Allocator *mr)
+{
+    const keel::f64 bv = argcheck::expectedReal(baseVal, 2, "base", "dec2base");
+    argcheck::expectedInteger(bv, 2, "base", "dec2base");
+    argcheck::expectedBetween(bv, 2.0, 36.0, 2, "base", "dec2base");
+    const keel::i32 base = keel::as<keel::i32>(bv);
+    const keel::i32 len = (!minDigits.isEmpty())
+        ? argcheck::expectedInteger(
+            argcheck::expectedReal(minDigits, 3, "len", "dec2base"), 3, "len", "dec2base")
+        : 0;
+    return dec2base(d, base, len, mr);
+}
+
+Value base2dec(const Value &s, keel::i32 base, keel::Allocator *mr)
+{
+    if (base < 2 || base > 36) {
+        throw Error("base2dec: base must be in 2..36",
+                    0, 0, "base2dec", "", "numkit:base2dec:badBase");
+    }
+    const keel::usize rows = keel::as<keel::usize>(s.dims().rows());
+    if (rows > 1u && s.type() == ValueType::CHAR) {
+        const keel::usize cols = s.numel() / rows;
+        const char *src = s.charData();
+        Value out = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
+        keel::f64 *od = out.doubleDataMut();
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        keel::String row(scratch.allocator());
+        row.reserve(cols);
+        detail::forEachIndex(rows, [&](keel::usize r) {
+            row.clear();
+            detail::forEachIndex(cols, [&](keel::usize c) { row.push_back(src[c * rows + r]); });
+            od[r] = keel::as<keel::f64>(parseBaseN(row.as_ref(), base));
+        });
+        return out;
+    }
+    return Value::scalar(keel::as<keel::f64>(parseBaseN(s.asStringRef(), base)), mr);
+}
+
+Value base2dec(const Value &s, const Value &baseVal, keel::Allocator *mr)
+{
+    const keel::f64 bv = argcheck::expectedReal(baseVal, 2, "base", "base2dec");
+    argcheck::expectedInteger(bv, 2, "base", "base2dec");
+    argcheck::expectedBetween(bv, 2.0, 36.0, 2, "base", "base2dec");
+    return base2dec(s, keel::as<keel::i32>(bv), mr);
+}
+
+Value bin2dec(const Value &s, keel::Allocator *mr)
+{
+    return base2decFixed(s, 2, mr);
+}
+
+Value hex2dec(const Value &s, keel::Allocator *mr)
+{
+    return base2decFixed(s, 16, mr);
+}
+
+Value hex2num(const Value &s, keel::Allocator *mr)
+{
+    const keel::usize rows = keel::as<keel::usize>(s.dims().rows());
+    if (s.type() == ValueType::CHAR && rows > 1u) {
+        const keel::usize cols = s.numel() / rows;
+        const char *src = s.charData();
+        Value out = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
+        keel::f64 *od = out.doubleDataMut();
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        keel::String row(scratch.allocator());
+        row.reserve(cols);
+        detail::forEachIndex(rows, [&](keel::usize r) {
+            row.clear();
+            detail::forEachIndex(cols, [&](keel::usize c) { row.push_back(src[c * rows + r]); });
+            od[r] = hexBitsToDouble(row.as_ref());
+        });
+        return out;
+    }
+    if (s.isCell() || (s.isString() && !s.isScalar())) {
+        Value out = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
+        keel::f64 *od = out.doubleDataMut();
+        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+            const keel::StringRef sr = s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i);
+            od[i] = hexBitsToDouble(sr);
+        });
+        return out;
+    }
+    return Value::scalar(hexBitsToDouble(s.asStringRef()), mr);
+}
+
+Value num2hex(const Value &x, keel::Allocator *mr)
+{
+    const ValueType t = x.type();
+    const bool single = (t == ValueType::SINGLE);
+    const bool dbl = (t == ValueType::DOUBLE);
+    if (!single && !dbl) {
+        throw Error("num2hex: inputs must be floating point (single or double)",
+                    0, 0, "num2hex", "", "numkit:num2hex:notFloat");
+    }
+
+    const keel::usize n = x.numel();
+    const keel::usize W = single ? 8u : 16u;
+    if (n == 0u) return Value::matrix(0u, W, ValueType::CHAR, mr);
+
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
+    Value m = Value::matrix(n, W, ValueType::CHAR, mr);
+    char *dst = m.charDataMut();
+    detail::forEachIndex(n, [&](keel::usize i) {
+        const keel::u64 bits = single
+            ? keel::as<keel::u64>(keel::bit_cast<keel::u32>(keel::as<keel::f32>(xv[i])))
+            : keel::bit_cast<keel::u64>(xv[i]);
+        char rawBuf[24];
+        const keel::usize len = keel::format_u64(bits, 16, false, rawBuf, sizeof(rawBuf));
+        const keel::usize pad = (len < W) ? (W - len) : 0u;
+        detail::forEachIndex(pad, [&](keel::usize c) { dst[c * n + i] = '0'; });
+        detail::forEachRange(pad, W, [&](keel::usize c) { dst[c * n + i] = rawBuf[c - pad]; });
+    });
+    return m;
+}
+
+} // namespace numkit::str

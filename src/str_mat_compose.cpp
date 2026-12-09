@@ -1,0 +1,238 @@
+// src/str_mat_compose.cpp
+//
+// Matrix literal serialization (mat2str) and cyclic format composition (compose).
+
+#include "str_internal.hpp"
+
+#include <keel/algo.h>
+#include <keel/arena.h>
+#include <keel/array.h>
+#include <keel/complex.h>
+#include <keel/core.h>
+#include <keel/format.h>
+#include <keel/memory.h>
+#include <keel/number.h>
+#include <keel/ref.h>
+#include <keel/string.h>
+
+#include <numkit/value/argcheck.hpp>
+#include <numkit/value/error.hpp>
+#include <numkit/value/text_format.hpp>
+#include <numkit/value/value.hpp>
+#include <numkit/value/value_type.hpp>
+
+namespace numkit::str {
+
+Value mat2str(const Value &x, keel::Allocator *mr)
+{
+    return mat2str(x, 15, mr);
+}
+
+Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
+{
+    if (x.isChar()) {
+        if (x.dims().ndim() > 2u) {
+            throw Error("mat2str: only 2-D inputs are supported",
+                        0, 0, "mat2str", "", "numkit:mat2str:rank");
+        }
+        const keel::usize R = x.dims().rows();
+        const keel::usize C = x.dims().cols();
+        const char *cd = (x.numel() > 0u) ? x.charData() : nullptr;
+        auto appendQuotedRow = [&](keel::String &dst, keel::usize r) {
+            dst.push_back('\'');
+            detail::forEachIndex(C, [&](keel::usize c) {
+                const char ch = cd[c * R + r];
+                if (ch == '\'') dst.push_back('\'');
+                dst.push_back(ch);
+            });
+            dst.push_back('\'');
+        };
+        if (R <= 1u) {
+            keel::String s;
+            appendQuotedRow(s, 0u);
+            return Value::fromString(s, mr);
+        }
+        keel::String out;
+        out.push_back('[');
+        detail::forEachIndex(R, [&](keel::usize r) {
+            if (r > 0u) out.push_back(';');
+            appendQuotedRow(out, r);
+        });
+        out.push_back(']');
+        return Value::fromString(out, mr);
+    }
+
+    if (x.isEmpty()) return Value::fromString("[]", mr);
+    const auto &d = x.dims();
+    if (d.ndim() > 2u) {
+        throw Error("mat2str: only 2-D inputs are supported",
+                    0, 0, "mat2str", "", "numkit:mat2str:rank");
+    }
+    const keel::usize R = d.rows();
+    const keel::usize C = d.cols();
+
+    if (x.isLogical()) {
+        auto fmtL = [](bool v) -> const char * { return v ? "true" : "false"; };
+        if (x.isScalar()) return Value::fromString(fmtL(x.toScalar() != 0.0), mr);
+        const keel::u8 *ld = x.logicalData();
+        keel::String out;
+        out.push_back('[');
+        detail::forEachIndex(R, [&](keel::usize r) {
+            if (r > 0u) out.push_back(';');
+            detail::forEachIndex(C, [&](keel::usize c) {
+                if (c > 0u) out.push_back(' ');
+                out.append(fmtL(ld[c * R + r] != 0u));
+            });
+        });
+        out.push_back(']');
+        return Value::fromString(out, mr);
+    }
+
+    const keel::i32 prec = keel::clamp(precision, 1, 99);
+    auto appendFmt = [prec](keel::String &dst, keel::f64 v) {
+        if (v == 0.0) v = 0.0;
+        char buf[64];
+        dst.append(keel::format_f64_general_to(v, prec, buf));
+    };
+
+    if (x.isComplex()) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
+        const keel::c64 *cd = cxv.data();
+        auto appendFmtC = [&](keel::String &dst, const keel::c64 &z) {
+            const keel::f64 im = z.imag();
+            appendFmt(dst, z.real());
+            if (im != 0.0) {
+                dst.push_back(im < 0.0 ? '-' : '+');
+                appendFmt(dst, im < 0.0 ? -im : im);
+                dst.push_back('i');
+            }
+        };
+        if (x.isScalar()) {
+            keel::String s;
+            appendFmtC(s, cd[0]);
+            return Value::fromString(s, mr);
+        }
+        keel::String out;
+        out.reserve(x.numel() * keel::as<keel::usize>(prec + 8) + R + 4u);
+        out.push_back('[');
+        detail::forEachIndex(R, [&](keel::usize r) {
+            if (r > 0u) out.push_back(';');
+            detail::forEachIndex(C, [&](keel::usize c) {
+                if (c > 0u) out.push_back(' ');
+                appendFmtC(out, cd[c * R + r]);
+            });
+        });
+        out.push_back(']');
+        return Value::fromString(out, mr);
+    }
+
+    if (x.isScalar()) {
+        keel::String s;
+        appendFmt(s, x.toScalar());
+        return Value::fromString(s, mr);
+    }
+
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
+    keel::String out;
+    out.reserve(R * C * keel::as<keel::usize>(prec + 4) + R + 4u);
+    out.push_back('[');
+    detail::forEachIndex(R, [&](keel::usize r) {
+        if (r > 0u) out.push_back(';');
+        detail::forEachIndex(C, [&](keel::usize c) {
+            if (c > 0u) out.push_back(' ');
+            appendFmt(out, xv[c * R + r]);
+        });
+    });
+    out.push_back(']');
+    return Value::fromString(out, mr);
+}
+
+Value mat2str(const Value &x, const Value &opt1, const Value &opt2, keel::Allocator *mr)
+{
+    keel::i32 prec = 15;
+    bool withClass = false;
+    auto processOpt = [&](const Value &a) {
+        if (a.isUnset()) return;
+        if (a.isText()) {
+            keel::String s = a.toString();
+            s.to_ascii_lower_in_place();
+            if (s == "class") withClass = true;
+        } else if (!a.isEmpty()) {
+            prec = argcheck::expectedInteger(
+                argcheck::expectedReal(a, 2, "precision", "mat2str"), 2, "precision", "mat2str");
+        }
+    };
+    processOpt(opt1);
+    processOpt(opt2);
+    Value r = mat2str(x, prec, mr);
+    if (withClass) {
+        const keel::String wrapped = keel::format("{}({})", mtypeName(x.type()), r.toString());
+        r = Value::fromString(wrapped, mr);
+    }
+    return r;
+}
+
+Value compose(const Value &fmt, const Value &x, keel::Allocator *mr)
+{
+    if (!fmt.isText()) {
+        throw Error("compose: format must be a char or string",
+                    0, 0, "compose", "", "numkit:compose:badFmt");
+    }
+    const keel::StringRef fmtRef = fmt.asStringRef();
+    const bool wantString = fmt.isString();
+    const keel::usize M = keel::max<keel::usize>(1u, ::numkit::countFormatSpecs(fmtRef));
+
+    const auto &dims = x.dims();
+    const keel::usize R = dims.rows();
+    const keel::usize C = dims.cols();
+    const keel::usize outCols = (C == 0u) ? 0u : (C + M - 1u) / M;
+
+    auto buildResult = [&](keel::usize rows, keel::usize cols) -> Value {
+        return wantString ? Value::stringArray(rows, cols, mr) : Value::cell(rows, cols, mr);
+    };
+    auto setElem = [&](Value &v, keel::usize idx, keel::StringRef s) {
+        if (wantString) v.stringElemSet(idx, s);
+        else v.cellAt(idx) = Value::fromString(s, mr);
+    };
+
+    if (R == 0u || C == 0u) return buildResult(R, outCols);
+
+    Value result = buildResult(R, outCols);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> xdv =
+        x.isNumeric() ? x.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    auto elemAt = [&](keel::usize idx) -> Value {
+        if (x.isNumeric()) return Value::scalar(xdv[idx], mr);
+        if (x.isLogical()) return Value::logicalScalar(x.logicalData()[idx] != 0u, mr);
+        if (x.isString()) return Value::stringScalar(x.stringElemRef(idx), mr);
+        if (x.isCell()) return x.cellAt(idx);
+        return Value::scalar(0.0, mr);
+    };
+    keel::Array<Value> chunk(scratch.allocator());
+    chunk.reserve(M);
+    detail::forEachIndex(R, [&](keel::usize r) {
+        detail::forEachIndex(outCols, [&](keel::usize j) {
+            chunk.clear();
+            detail::forEachIndex(M, [&](keel::usize k) {
+                const keel::usize col = j * M + k;
+                if (col < C) {
+                    chunk.push_back(elemAt(col * R + r));
+                }
+            });
+            const keel::String s =
+                ::numkit::formatOnce(fmtRef, {chunk.data(), chunk.size()}, 0u, true);
+            setElem(result, j * R + r, s.as_ref());
+        });
+    });
+    return result;
+}
+
+Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    (void)opts;
+    return compose(fmt, x, mr);
+}
+
+} // namespace numkit::str
