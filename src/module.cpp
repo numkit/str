@@ -130,6 +130,31 @@ static constexpr BuiltinEntry kLangStrEntries[] = {
     sys::entryMultiOpts<"makeValidName", 1u, 2u, static_cast<MakeValidNameFn>(&makeValidName)>(),
 };
 
+static constexpr HelpItem kStrHelp[] = {
+    {"strcmp", "strcmp(S1, S2)", "Compare text for equality"},
+    {"strcmpi", "strcmpi(S1, S2)", "Compare text ignoring ASCII case"},
+    {"strncmp", "strncmp(S1, S2, N)", "Compare leading N characters"},
+    {"strncmpi", "strncmpi(S1, S2, N)", "Compare leading N characters ignoring case"},
+    {"contains", "contains(STR, PAT)", "True if pattern is in text"},
+    {"startsWith", "startsWith(STR, PAT)", "True if text starts with pattern"},
+    {"endsWith", "endsWith(STR, PAT)", "True if text ends with pattern"},
+    {"matches", "matches(STR, PAT)", "True if text matches pattern"},
+    {"strfind", "strfind(STR, PAT)", "Find substring occurrences"},
+    {"strrep", "strrep(STR, OLD, NEW)", "Replace substring"},
+    {"sprintf", "sprintf(FORMAT, A, ...)", "Format data into char vector"},
+    {"sscanf", "sscanf(STR, FORMAT)", "Scan formatted data from text"},
+    {"strsplit", "strsplit(STR, DELIM)", "Split text at delimiter"},
+    {"strjoin", "strjoin(C, DELIM)", "Join cellstr elements"},
+    {"strtrim", "strtrim(STR)", "Strip leading and trailing whitespace"},
+    {"lower", "lower(STR)", "Convert text to lowercase"},
+    {"upper", "upper(STR)", "Convert text to uppercase"},
+    {"num2str", "num2str(A, [PREC])", "Convert numbers to text"},
+    {"str2double", "str2double(STR)", "Convert text to double precision"},
+    {"regexp", "regexp(STR, EXPR)", "Match regular expression"},
+    {"regexpi", "regexpi(STR, EXPR)", "Case-insensitive regex match"},
+    {"regexprep", "regexprep(STR, EXPR, REP)", "Replace regex matches"},
+};
+
 } // namespace
 
 void install(PluginContext &ctx)
@@ -138,6 +163,8 @@ void install(PluginContext &ctx)
     ctx.registerFunctions("", keel::ArrayRef<BuiltinEntry>(kStrEntries));
     ctx.registerFunctions("lang", keel::ArrayRef<BuiltinEntry>(kLangStrEntries));
     ctx.registerFunctions("matlab.lang", keel::ArrayRef<BuiltinEntry>(kLangStrEntries));
+    ctx.registerHelpTopic("strfun", "Character and string manipulation.",
+                          false, keel::ArrayRef<HelpItem>(kStrHelp));
 }
 
 } // namespace numkit::str
