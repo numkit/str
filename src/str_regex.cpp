@@ -38,9 +38,9 @@ keel::regex::Regex compileRegex(keel::StringRef pat, bool ignoreCase, keel::Allo
 Value rowCellOfStrings(const keel::StringRef *v, keel::usize n, keel::Allocator *mr)
 {
     auto out = Value::cell(1u, n, mr);
-    detail::forEachIndex(n, [&](keel::usize i) {
+    for (keel::usize i = 0u; i < n; ++i) {
         out.cellAt(i) = Value::fromString(v[i], mr);
-    });
+    }
     return out;
 }
 
@@ -60,7 +60,7 @@ Value buildTokenExtentsMatrix(const keel::regex::RegexMatch &m, keel::Allocator 
     const keel::usize ng = (m.captures.size() > 1u) ? (m.captures.size() - 1u) : 1u;
     auto te = Value::matrix(ng, 2u, ValueType::DOUBLE, mr);
     keel::f64 *td = te.doubleDataMut();
-    detail::forEachIndex(ng, [&](keel::usize g) {
+    for (keel::usize g = 0u; g < ng; ++g) {
         const auto &sub = (m.captures.size() > 1u) ? m.captures[g + 1u] : m.full;
         if (sub.matched) {
             td[0u * ng + g] = keel::as<keel::f64>(sub.start + 1u);
@@ -69,7 +69,7 @@ Value buildTokenExtentsMatrix(const keel::regex::RegexMatch &m, keel::Allocator 
             td[0u * ng + g] = 1.0;
             td[1u * ng + g] = 0.0;
         }
-    });
+    }
     return te;
 }
 
@@ -88,10 +88,10 @@ keel::String regexrepSeq(keel::StringRef text0,
                          keel::Allocator *alloc)
 {
     keel::String text = keel::String::from(text0, alloc);
-    detail::forEachIndex(pats.size(), [&](keel::usize i) {
+    for (keel::usize i = 0u; i < pats.size(); ++i) {
         const keel::StringRef rep = (reps.size() == 1u) ? reps[0].as_ref() : reps[i].as_ref();
         text = regexrepOne(text.as_ref(), pats[i].as_ref(), rep, ignoreCase, once, alloc);
-    });
+    }
     return text;
 }
 
@@ -129,9 +129,9 @@ void regexpDispatch(const Value &s, const Value &pat, keel::ArrayRef<Value> opts
         "start", "end", "tokenExtents", "match", "tokens", "names", "split"
     };
     const keel::usize k = keel::min<keel::usize>(outs.size(), 7u);
-    detail::forEachIndex(k, [&](keel::usize i) {
+    for (keel::usize i = 0u; i < k; ++i) {
         outs[i] = regexpFind(s, pat, kOrder[i], ignoreCase, mr);
-    });
+    }
 }
 
 } // namespace
@@ -177,13 +177,13 @@ Value regexpFind(const Value &s, const Value &pat, keel::StringRef option,
             return out;
         }
         Value out = Value::structArray(1u, matches.size(), mr);
-        detail::forEachIndex(matches.size(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < matches.size(); ++i) {
             const auto caps = matches[i].captures.as_ref();
             keel::for_each(named, [&](const keel::regex::NamedGroup &nm) {
                 out.setField(i, nm.name.as_ref(),
                              Value::fromString(captureSpanRef(text, caps, nm.group_index), mr));
             });
-        });
+        }
         return out;
     }
 
@@ -198,15 +198,15 @@ Value regexpFind(const Value &s, const Value &pat, keel::StringRef option,
 
     if (option.equals_ignore_ascii_case("tokens")) {
         auto out = Value::cell(1u, matches.size(), mr);
-        detail::forEachIndex(matches.size(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < matches.size(); ++i) {
             const auto caps = matches[i].captures.as_ref();
             const keel::usize ngrp = (caps.size() > 1u) ? (caps.size() - 1u) : 0u;
             auto inner = Value::cell(1u, ngrp, mr);
-            detail::forEachIndex(ngrp, [&](keel::usize g) {
+            for (keel::usize g = 0u; g < ngrp; ++g) {
                 inner.cellAt(g) = Value::fromString(captureSpanRef(text, caps, g + 1u), mr);
-            });
+            }
             out.cellAt(i) = keel::move(inner);
-        });
+        }
         return out;
     }
 
@@ -221,9 +221,9 @@ Value regexpFind(const Value &s, const Value &pat, keel::StringRef option,
 
     if (option.equals_ignore_ascii_case("tokenextents")) {
         auto out = Value::cell(1u, matches.size(), mr);
-        detail::forEachIndex(matches.size(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < matches.size(); ++i) {
             out.cellAt(i) = buildTokenExtentsMatrix(matches[i], mr);
-        });
+        }
         return out;
     }
 
@@ -275,9 +275,9 @@ Value regexpFindOnce(const Value &s, const Value &pat, keel::StringRef option,
         const auto caps = matchOpt->captures.as_ref();
         const keel::usize ngrp = (caps.size() > 1u) ? (caps.size() - 1u) : 0u;
         auto out = Value::cell(1u, ngrp, mr);
-        detail::forEachIndex(ngrp, [&](keel::usize g) {
+        for (keel::usize g = 0u; g < ngrp; ++g) {
             out.cellAt(g) = Value::fromString(captureSpanRef(text, caps, g + 1u), mr);
-        });
+        }
         return out;
     }
 
@@ -346,10 +346,10 @@ Value regexprep(const Value &s, const Value &pat, const Value &rep,
     keel::Array<keel::String> reps(salloc);
     auto collect = [salloc](const Value &v, keel::Array<keel::String> &out) {
         if (v.isCell()) {
-            detail::forEachIndex(v.numel(), [&](keel::usize i) {
+            for (keel::usize i = 0u; i < v.numel(); ++i) {
                 const auto sv = v.cellAt(i).toString(salloc);
                 out.emplace_back(sv.as_ref(), salloc);
-            });
+            }
         } else {
             const auto sv = v.toString(salloc);
             out.emplace_back(sv.as_ref(), salloc);
@@ -367,12 +367,12 @@ Value regexprep(const Value &s, const Value &pat, const Value &rep,
         const keel::usize r = keel::as<keel::usize>(s.dims().rows());
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
         auto out = Value::cell(r, c, mr);
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             out.cellAt(i) = Value::fromString(
                 regexrepSeq(s.cellAt(i).toString(salloc), pats.as_ref(), reps.as_ref(),
                             ignoreCase, once, salloc),
                 mr);
-        });
+        }
         return out;
     }
     return Value::fromString(

@@ -70,77 +70,83 @@ keel::String num2strComplexArray(const Value &x, keel::i32 precOverride,
     bool anyImag = false;
     bool allInt = true;
     keel::f64 maxAbs = 0.0;
-    detail::forEachIndex(rows * cols, [&](keel::usize i) {
+    for (keel::usize i = 0u; i < rows * cols; ++i) {
         if (d[i].imag() != 0.0) anyImag = true;
         if (d[i].real() != keel::floor(d[i].real())) allInt = false;
         maxAbs = keel::max(maxAbs, keel::max(keel::abs(d[i].real()), keel::abs(d[i].imag())));
-    });
+    }
     if (!anyImag) {
         auto *salloc = scratch.allocator();
         keel::Array<keel::String> cells(salloc);
         cells.reserve(rows * cols);
         keel::usize wmax = 0u;
-        detail::forEachIndex(rows * cols, [&](keel::usize i) {
+        for (keel::usize i = 0u; i < rows * cols; ++i) {
             keel::String s = num2strComplexScalar(d[i], precOverride, salloc);
             wmax = keel::max(wmax, s.size());
             cells.push_back(keel::move(s));
-        });
+        }
         const keel::usize W = allInt ? (wmax + 2u)
                                      : (keel::as<keel::usize>(keel::max(0, keel::as<keel::i32>(keel::floor(keel::log10(maxAbs > 0.0 ? maxAbs : 1.0))))) + 5u + 7u);
         keel::String out(salloc);
-        detail::forEachIndex(rows, [&](keel::usize r) {
+        for (keel::usize r = 0u; r < rows; ++r) {
             if (r > 0u) out.push_back('\n');
-            detail::forEachIndex(cols, [&](keel::usize c) {
+            for (keel::usize c = 0u; c < cols; ++c) {
                 const keel::String &s = cells[r + c * rows];
                 const keel::usize pad = W > s.size() ? W - s.size() : 0u;
                 if (allInt) {
                     out.append(s.as_ref());
-                    detail::forEachIndex(pad, [&](keel::usize) { out.push_back(' '); });
+                    for (keel::usize k = 0u; k < pad; ++k) {
+                        out.push_back(' ');
+                    }
                 } else {
-                    detail::forEachIndex(pad, [&](keel::usize) { out.push_back(' '); });
+                    for (keel::usize k = 0u; k < pad; ++k) {
+                        out.push_back(' ');
+                    }
                     out.append(s.as_ref());
                 }
-            });
-        });
+            }
+        }
         const keel::StringRef outRef = out.as_ref();
         keel::Array<keel::StringRef> lines(salloc);
         keel::usize pos = 0u;
-        detail::loopUntilBreak([&]() -> bool {
-            if (pos > outRef.size()) return false;
+        while (pos <= outRef.size()) {
             const keel::StringRef rem = outRef.substr(pos, outRef.size() - pos);
             const keel::usize nl = rem.find('\n');
             if (nl == keel::kInvalidIndex) {
                 lines.push_back(rem);
-                return false;
+                break;
             }
             lines.push_back(rem.substr(0u, nl));
             pos += nl + 1u;
-            return true;
-        });
+        }
         keel::usize commonLead = lines.empty() ? 0u : lines[0].size();
         keel::usize commonTrail = lines.empty() ? 0u : lines[0].size();
         keel::for_each(lines, [&](keel::StringRef L) {
             keel::usize a = 0u;
-            detail::whileLoop([&]() { return a < L.size() && L[a] == ' '; }, [&]() { ++a; });
+            while (a < L.size() && L[a] == ' ') {
+                ++a;
+            }
             commonLead = keel::min(commonLead, a);
             keel::usize b = 0u;
             if (a < L.size()) {
-                detail::whileLoop([&]() { return b < L.size() && L[L.size() - 1u - b] == ' '; }, [&]() { ++b; });
+                while (b < L.size() && L[L.size() - 1u - b] == ' ') {
+                    ++b;
+                }
             }
             commonTrail = keel::min(commonTrail, b);
         });
         keel::String stripped(alloc);
-        detail::forEachIndex(lines.size(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < lines.size(); ++i) {
             if (i > 0u) stripped.push_back('\n');
             const keel::usize e = lines[i].size() > commonTrail ? lines[i].size() - commonTrail : 0u;
             stripped.append(lines[i].substr(commonLead, e > commonLead ? e - commonLead : 0u));
-        });
+        }
         return stripped;
     }
     keel::String out(alloc);
-    detail::forEachIndex(rows, [&](keel::usize r) {
+    for (keel::usize r = 0u; r < rows; ++r) {
         if (r > 0u) out.push_back('\n');
-        detail::forEachIndex(cols, [&](keel::usize c) {
+        for (keel::usize c = 0u; c < cols; ++c) {
             if (c > 0u) out.append("   ");
             const keel::c64 z = d[r + c * rows];
             char buf[64], buf2[64];
@@ -148,8 +154,8 @@ keel::String num2strComplexArray(const Value &x, keel::i32 precOverride,
             out.push_back((z.imag() < 0.0) ? '-' : '+');
             out.append(keel::format_f64_general_to(keel::abs(z.imag()), 6, buf2));
             out.push_back('i');
-        });
-    });
+        }
+    }
     return out;
 }
 
@@ -194,17 +200,16 @@ Value charMatrixFromLines(keel::StringRef s, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::StringRef> lines(scratch.allocator());
     keel::usize pos = 0u;
-    detail::loopUntilBreak([&]() -> bool {
+    while (true) {
         const keel::StringRef rem = s.substr(pos, s.size() - pos);
         const keel::usize nl = rem.find('\n');
         if (nl == keel::kInvalidIndex) {
             lines.push_back(rem);
-            return false;
+            break;
         }
         lines.push_back(rem.substr(0u, nl));
         pos += nl + 1u;
-        return true;
-    });
+    }
     if (lines.size() <= 1u) {
         return Value::fromString(s, mr);
     }
@@ -212,11 +217,11 @@ Value charMatrixFromLines(keel::StringRef s, keel::Allocator *mr)
     keel::for_each(lines, [&](keel::StringRef L) { maxW = keel::max(maxW, L.size()); });
     auto m = Value::matrix(lines.size(), maxW, ValueType::CHAR, mr);
     char *dst = m.charDataMut();
-    detail::forEachIndex(lines.size(), [&](keel::usize r) {
-        detail::forEachIndex(maxW, [&](keel::usize c) {
+    for (keel::usize r = 0u; r < lines.size(); ++r) {
+        for (keel::usize c = 0u; c < maxW; ++c) {
             dst[c * lines.size() + r] = (c < lines[r].size()) ? lines[r][c] : ' ';
-        });
-    });
+        }
+    }
     return m;
 }
 
@@ -282,8 +287,8 @@ Value num2str(const Value &x, keel::StringRef fmt, keel::Allocator *mr)
             auto *salloc = scratch.allocator();
             keel::Array<keel::String> cells(rows * cols, salloc);
             keel::Array<keel::usize> w(cols, keel::usize{0u}, salloc);
-            detail::forEachIndex(rows, [&](keel::usize r) {
-                detail::forEachIndex(cols, [&](keel::usize c) {
+            for (keel::usize r = 0u; r < rows; ++r) {
+                for (keel::usize c = 0u; c < cols; ++c) {
                     const keel::c64 z = d[r + c * rows];
                     keel::String s = num2str(Value::scalar(z.real(), mr), fmt, mr).toString();
                     if (z.imag() != 0.0) {
@@ -295,18 +300,20 @@ Value num2str(const Value &x, keel::StringRef fmt, keel::Allocator *mr)
                     }
                     w[c] = keel::max(w[c], s.size());
                     cells[r * cols + c] = keel::move(s);
-                });
-            });
+                }
+            }
             keel::String out(salloc);
-            detail::forEachIndex(rows, [&](keel::usize r) {
+            for (keel::usize r = 0u; r < rows; ++r) {
                 if (r > 0u) out.push_back('\n');
-                detail::forEachIndex(cols, [&](keel::usize c) {
+                for (keel::usize c = 0u; c < cols; ++c) {
                     if (c > 0u) out.push_back(' ');
                     const keel::String &cell = cells[r * cols + c];
-                    detail::forEachIndex(w[c] - cell.size(), [&](keel::usize) { out.push_back(' '); });
+                    for (keel::usize k = 0u; k < w[c] - cell.size(); ++k) {
+                        out.push_back(' ');
+                    }
                     out.append(cell.as_ref());
-                });
-            });
+                }
+            }
             return Value::fromString(out, mr);
         }
         const keel::c64 z = x.toComplex();
@@ -331,25 +338,28 @@ Value num2str(const Value &x, keel::StringRef fmt, keel::Allocator *mr)
     rawRows.reserve(nrows);
 
     const auto xv = x.viewDouble(scratch);
-    detail::forEachIndex(nrows, [&](keel::usize r) {
+    for (keel::usize r = 0u; r < nrows; ++r) {
         Value rowv = Value::matrix(1u, ncols, ValueType::DOUBLE, mr);
         keel::f64 *rd = rowv.doubleDataMut();
-        detail::forEachIndex(ncols, [&](keel::usize c) {
+        for (keel::usize c = 0u; c < ncols; ++c) {
             rd[c] = xv[c * nrows + r];
-        });
+        }
         keel::ArrayRef<Value> args(&rowv, 1u);
         rawRows.push_back(::numkit::sprintfValue(fmtVal, args, mr).toString());
-    });
+    }
 
     auto leadingWS = [](keel::StringRef s) {
         keel::usize k = 0u;
-        detail::whileLoop([&]() { return k < s.size() && (s[k] == ' ' || s[k] == '\t'); }, [&]() { ++k; });
+        while (k < s.size() && (s[k] == ' ' || s[k] == '\t')) {
+            ++k;
+        }
         return k;
     };
     auto trailingWS = [](keel::StringRef s) {
         keel::usize k = 0u;
-        detail::whileLoop([&]() { return k < s.size() && (s[s.size() - 1u - k] == ' ' || s[s.size() - 1u - k] == '\t'); },
-                          [&]() { ++k; });
+        while (k < s.size() && (s[s.size() - 1u - k] == ' ' || s[s.size() - 1u - k] == '\t')) {
+            ++k;
+        }
         return k;
     };
 
@@ -377,11 +387,11 @@ Value num2str(const Value &x, keel::StringRef fmt, keel::Allocator *mr)
     if (nrows == 1u) return Value::fromString(rows[0], mr);
     auto m = Value::matrix(nrows, maxW, ValueType::CHAR, mr);
     char *dst = m.charDataMut();
-    detail::forEachIndex(nrows, [&](keel::usize r) {
-        detail::forEachIndex(maxW, [&](keel::usize c) {
+    for (keel::usize r = 0u; r < nrows; ++r) {
+        for (keel::usize c = 0u; c < maxW; ++c) {
             dst[c * nrows + r] = (c < rows[r].size()) ? rows[r][c] : ' ';
-        });
-    });
+        }
+    }
     return m;
 }
 
@@ -406,13 +416,13 @@ Value int2str(const Value &x, keel::Allocator *mr)
         Value rounded = Value::matrix(x.dims().rows(), x.dims().cols(), ValueType::DOUBLE, mr);
         keel::f64 *rd = rounded.doubleDataMut();
         keel::f64 maxabs = 0.0;
-        detail::forEachIndex(n, [&](keel::usize i) {
+        for (keel::usize i = 0u; i < n; ++i) {
             const keel::f64 vi = cplx ? cxv[i].real() : xv[i];
             keel::f64 r = keel::is_finite(vi) ? keel::round(vi) : vi;
             if (r == 0.0) r = 0.0;
             rd[i] = r;
             if (keel::is_finite(r) && keel::abs(r) > maxabs) maxabs = keel::abs(r);
-        });
+        }
         keel::i32 ndigits = 1;
         if (maxabs >= 1.0) {
             ndigits = keel::as<keel::i32>(keel::floor(keel::log10(maxabs))) + 1;

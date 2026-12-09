@@ -27,20 +27,16 @@ keel::String strrepOne(keel::StringRef r0, keel::StringRef op, keel::StringRef n
     keel::String out;
     out.reserve(r0.size());
     keel::usize pos = 0u;
-    detail::loopUntilBreak([&]() -> bool {
-        if (pos > r0.size()) {
-            return false;
-        }
+    while (pos <= r0.size()) {
         const keel::usize rel = r0.substr(pos, r0.size() - pos).find(op);
         if (rel == keel::kInvalidIndex) {
             out.append(r0.substr(pos, r0.size() - pos));
-            return false;
+            break;
         }
         out.append(r0.substr(pos, rel));
         out.append(np);
         pos += rel + op.size();
-        return true;
-    });
+    }
     return out;
 }
 
@@ -51,18 +47,14 @@ void findAllLiteral(keel::StringRef hay, keel::StringRef needle,
         return;
     }
     keel::usize pos = 0u;
-    detail::loopUntilBreak([&]() -> bool {
-        if (pos > hay.size()) {
-            return false;
-        }
+    while (pos <= hay.size()) {
         const keel::usize rel = hay.substr(pos, hay.size() - pos).find(needle);
         if (rel == keel::kInvalidIndex) {
-            return false;
+            break;
         }
         out.push_back(needle);
         pos += rel + needle.size();
-        return true;
-    });
+    }
 }
 
 } // namespace
@@ -79,18 +71,14 @@ Value count(const Value &s, const Value &pat, keel::Allocator *mr)
                 return;
             }
             keel::usize pos = 0u;
-            detail::loopUntilBreak([&]() -> bool {
-                if (pos > ss.size()) {
-                    return false;
-                }
+            while (pos <= ss.size()) {
                 const keel::usize rel = ss.substr(pos, ss.size() - pos).find(pp.as_ref());
                 if (rel == keel::kInvalidIndex) {
-                    return false;
+                    break;
                 }
                 ++n;
                 pos += rel + pp.size();
-                return true;
-            });
+            }
         });
         return keel::as<keel::f64>(n);
     };
@@ -99,9 +87,9 @@ Value count(const Value &s, const Value &pat, keel::Allocator *mr)
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
         auto out = Value::matrix(r, c, ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             od[i] = countOne(s.cellAt(i).asStringRef());
-        });
+        }
         return out;
     }
     if (s.isString() && !s.isScalar()) {
@@ -109,9 +97,9 @@ Value count(const Value &s, const Value &pat, keel::Allocator *mr)
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
         auto out = Value::matrix(r, c, ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             od[i] = countOne(s.stringElemRef(i));
-        });
+        }
         return out;
     }
     return Value::scalar(countOne(s.asStringRef()), mr);
@@ -130,10 +118,10 @@ Value strfind(const Value &s, const Value &pat, keel::Allocator *mr)
         const keel::usize r = keel::as<keel::usize>(s.dims().rows());
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
         Value out = Value::cell(r, c, mr);
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             out.cellAt(i) = detail::strfindOne(
                 s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i), pp, mr);
-        });
+        }
         return out;
     }
     return detail::strfindOne(s.asStringRef(), pp, mr);
@@ -188,12 +176,12 @@ Value strrep(const Value &s, const Value &oldPat, const Value &newPat, keel::All
     const keel::StringRef ns0 = nc ? keel::StringRef{} : newPat.asStringRef();
 
     auto out = Value::cell(rr, cc, mr);
-    detail::forEachIndex(n, [&](keel::usize i) {
+    for (keel::usize i = 0u; i < n; ++i) {
         const keel::StringRef si = sc ? s.cellAt(ns == 1u ? 0u : i).asStringRef() : ss0;
         const keel::StringRef oi = oc ? oldPat.cellAt(no == 1u ? 0u : i).asStringRef() : os0;
         const keel::StringRef ni = nc ? newPat.cellAt(nn == 1u ? 0u : i).asStringRef() : ns0;
         out.cellAt(i) = Value::fromString(strrepOne(si, oi, ni), mr);
-    });
+    }
     return out;
 }
 
@@ -213,24 +201,22 @@ Value replace(const Value &s, const Value &oldPat, const Value &newPat, keel::Al
     keel::String out;
     out.reserve(ss.size());
     keel::usize i = 0u;
-    detail::whileLoop([&]() { return i < ss.size(); }, [&]() {
+    while (i < ss.size()) {
         bool matched = false;
-        detail::forEachIndex(olds.size(), [&](keel::usize k) {
-            if (matched) {
-                return;
-            }
+        for (keel::usize k = 0u; k < olds.size(); ++k) {
             const keel::StringRef o = olds[k].as_ref();
             if (!o.empty() && i + o.size() <= ss.size() && ss.substr(i, o.size()) == o) {
                 out.append(((news.size() == 1u) ? news[0] : news[k]).as_ref());
                 i += o.size();
                 matched = true;
+                break;
             }
-        });
+        }
         if (!matched) {
             out.push_back(ss[i]);
             ++i;
         }
-    });
+    }
     return s.isString() ? Value::stringScalar(out, mr) : Value::fromString(out, mr);
 }
 
@@ -252,19 +238,15 @@ Value erase(const Value &s, const Value &pat, keel::Allocator *mr)
             keel::String next;
             next.reserve(cur.size());
             keel::usize pos = 0u;
-            detail::loopUntilBreak([&]() -> bool {
-                if (pos > curRef.size()) {
-                    return false;
-                }
+            while (pos <= curRef.size()) {
                 const keel::usize rel = curRef.substr(pos, curRef.size() - pos).find(pp.as_ref());
                 if (rel == keel::kInvalidIndex) {
                     next.append(curRef.substr(pos, curRef.size() - pos));
-                    return false;
+                    break;
                 }
                 next.append(curRef.substr(pos, rel));
                 pos += rel + pp.size();
-                return true;
-            });
+            }
             cur = keel::move(next);
         });
         return cur;
@@ -281,9 +263,9 @@ Value extract(const Value &s, const Value &pat, keel::Allocator *mr)
         return Value::cell(0u, 0u, mr);
     }
     Value c = Value::cell(hits.size(), 1u, mr);
-    detail::forEachIndex(hits.size(), [&](keel::usize i) {
+    for (keel::usize i = 0u; i < hits.size(); ++i) {
         c.cellAt(i) = Value::fromString(hits[i], mr);
-    });
+    }
     return c;
 }
 

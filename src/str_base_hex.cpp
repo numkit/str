@@ -57,7 +57,7 @@ Value vecToBaseMatrix(const Value &d, keel::i32 base, keel::i32 minWidth, keel::
     rows.reserve(n);
     const auto dv = d.viewDouble(scratch);
     keel::i32 maxW = minWidth;
-    detail::forEachIndex(n, [&](keel::usize i) {
+    for (keel::usize i = 0u; i < n; ++i) {
         const keel::f64 v = dv[i];
         if (v < 0.0) {
             throw Error("dec2*: value must be non-negative",
@@ -65,18 +65,20 @@ Value vecToBaseMatrix(const Value &d, keel::i32 base, keel::i32 minWidth, keel::
         }
         rows.push_back(toBaseString(keel::as<keel::u64>(v), base, 0, salloc));
         maxW = keel::max<keel::i32>(maxW, keel::as<keel::i32>(rows.back().size()));
-    });
+    }
     auto m = Value::matrixUninit(n, keel::as<keel::usize>(maxW), ValueType::CHAR, mr);
     char *dst = m.charDataMut();
-    detail::forEachIndex(n, [&](keel::usize r) {
+    for (keel::usize r = 0u; r < n; ++r) {
         const keel::i32 pad = maxW - keel::as<keel::i32>(rows[r].size());
-        detail::forEachIndex(keel::as<keel::usize>(pad), [&](keel::usize c) {
+        const keel::usize padU = keel::as<keel::usize>(pad);
+        const keel::usize maxWU = keel::as<keel::usize>(maxW);
+        for (keel::usize c = 0u; c < padU; ++c) {
             dst[c * n + r] = '0';
-        });
-        detail::forEachRange(keel::as<keel::usize>(pad), keel::as<keel::usize>(maxW), [&](keel::usize c) {
-            dst[c * n + r] = rows[r][c - keel::as<keel::usize>(pad)];
-        });
-    });
+        }
+        for (keel::usize c = padU; c < maxWU; ++c) {
+            dst[c * n + r] = rows[r][c - padU];
+        }
+    }
     return m;
 }
 
@@ -92,7 +94,9 @@ keel::f64 hexBitsToDouble(keel::StringRef raw)
         }
         if (hlen < 16u) h[hlen++] = c;
     });
-    detail::forEachRange(hlen, 16u, [&](keel::usize i) { h[i] = '0'; });
+    for (keel::usize i = hlen; i < 16u; ++i) {
+        h[i] = '0';
+    }
     const auto parsed = keel::parse_u64(keel::StringRef(h, 16u), 16);
     if (parsed.is_err()) {
         throw Error("hex2num: invalid hex literal",
@@ -135,20 +139,22 @@ Value base2decFixed(const Value &s, keel::i32 base, keel::Allocator *mr)
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::String row(scratch.allocator());
         row.reserve(cols);
-        detail::forEachIndex(rows, [&](keel::usize r) {
+        for (keel::usize r = 0u; r < rows; ++r) {
             row.clear();
-            detail::forEachIndex(cols, [&](keel::usize c) { row.push_back(src[c * rows + r]); });
+            for (keel::usize c = 0u; c < cols; ++c) {
+                row.push_back(src[c * rows + r]);
+            }
             od[r] = keel::as<keel::f64>(parseBaseN(row.as_ref(), base));
-        });
+        }
         return out;
     }
     if (s.isCell() || (s.isString() && !s.isScalar())) {
         Value out = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             const keel::StringRef sr = s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i);
             od[i] = keel::as<keel::f64>(parseBaseN(sr, base));
-        });
+        }
         return out;
     }
     return Value::scalar(keel::as<keel::f64>(parseBaseN(s.asStringRef(), base)), mr);
@@ -221,11 +227,13 @@ Value base2dec(const Value &s, keel::i32 base, keel::Allocator *mr)
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::String row(scratch.allocator());
         row.reserve(cols);
-        detail::forEachIndex(rows, [&](keel::usize r) {
+        for (keel::usize r = 0u; r < rows; ++r) {
             row.clear();
-            detail::forEachIndex(cols, [&](keel::usize c) { row.push_back(src[c * rows + r]); });
+            for (keel::usize c = 0u; c < cols; ++c) {
+                row.push_back(src[c * rows + r]);
+            }
             od[r] = keel::as<keel::f64>(parseBaseN(row.as_ref(), base));
-        });
+        }
         return out;
     }
     return Value::scalar(keel::as<keel::f64>(parseBaseN(s.asStringRef(), base)), mr);
@@ -260,20 +268,22 @@ Value hex2num(const Value &s, keel::Allocator *mr)
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::String row(scratch.allocator());
         row.reserve(cols);
-        detail::forEachIndex(rows, [&](keel::usize r) {
+        for (keel::usize r = 0u; r < rows; ++r) {
             row.clear();
-            detail::forEachIndex(cols, [&](keel::usize c) { row.push_back(src[c * rows + r]); });
+            for (keel::usize c = 0u; c < cols; ++c) {
+                row.push_back(src[c * rows + r]);
+            }
             od[r] = hexBitsToDouble(row.as_ref());
-        });
+        }
         return out;
     }
     if (s.isCell() || (s.isString() && !s.isScalar())) {
         Value out = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             const keel::StringRef sr = s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i);
             od[i] = hexBitsToDouble(sr);
-        });
+        }
         return out;
     }
     return Value::scalar(hexBitsToDouble(s.asStringRef()), mr);
@@ -297,16 +307,20 @@ Value num2hex(const Value &x, keel::Allocator *mr)
     const auto xv = x.viewDouble(scratch);
     Value m = Value::matrix(n, W, ValueType::CHAR, mr);
     char *dst = m.charDataMut();
-    detail::forEachIndex(n, [&](keel::usize i) {
+    for (keel::usize i = 0u; i < n; ++i) {
         const keel::u64 bits = single
             ? keel::as<keel::u64>(keel::bit_cast<keel::u32>(keel::as<keel::f32>(xv[i])))
             : keel::bit_cast<keel::u64>(xv[i]);
         char rawBuf[24];
         const keel::usize len = keel::format_u64(bits, 16, false, rawBuf, sizeof(rawBuf));
         const keel::usize pad = (len < W) ? (W - len) : 0u;
-        detail::forEachIndex(pad, [&](keel::usize c) { dst[c * n + i] = '0'; });
-        detail::forEachRange(pad, W, [&](keel::usize c) { dst[c * n + i] = rawBuf[c - pad]; });
-    });
+        for (keel::usize c = 0u; c < pad; ++c) {
+            dst[c * n + i] = '0';
+        }
+        for (keel::usize c = pad; c < W; ++c) {
+            dst[c * n + i] = rawBuf[c - pad];
+        }
+    }
     return m;
 }
 

@@ -14,6 +14,7 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 
+#include <numkit/value/datatypes.hpp>
 #include <numkit/value/value.hpp>
 
 namespace numkit::str {
@@ -52,12 +53,16 @@ Str2DoubleResult str2doubleParse(keel::StringRef str)
         }
     });
     keel::usize b = 0u;
-    detail::whileLoop([&]() { return b < tBuf.size() && isWs(tBuf[b]); }, [&]() { ++b; });
+    while (b < tBuf.size() && isWs(tBuf[b])) {
+        ++b;
+    }
     if (b == tBuf.size()) {
         return {nan, 0.0, false};
     }
     keel::usize e = tBuf.size() - 1u;
-    detail::whileLoop([&]() { return e > b && isWs(tBuf[e]); }, [&]() { --e; });
+    while (e > b && isWs(tBuf[e])) {
+        --e;
+    }
     const keel::StringRef t = tBuf.as_ref().substr(b, e - b + 1u);
 
     const char last = t[t.size() - 1u];
@@ -74,14 +79,13 @@ Str2DoubleResult str2doubleParse(keel::StringRef str)
     });
     const keel::StringRef body = c2.as_ref().substr(0u, c2.size() - 1u);
     keel::usize split = keel::kInvalidIndex;
-    keel::usize k = body.size();
-    detail::whileLoop([&]() { return k > 1u && split == keel::kInvalidIndex; }, [&]() {
+    for (keel::usize k = body.size(); k > 1u && split == keel::kInvalidIndex;) {
         --k;
         const char c = body[k];
         if ((c == '+' || c == '-') && body[k - 1u] != 'e' && body[k - 1u] != 'E') {
             split = k;
         }
-    });
+    }
 
     auto parseImag = [&](keel::StringRef is) -> keel::f64 {
         keel::StringRef m = is;
@@ -115,7 +119,7 @@ Value str2double(const Value &s, keel::Allocator *mr)
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::Array<Str2DoubleResult> res(n, scratch.allocator());
         bool anyComplex = false;
-        detail::forEachIndex(n, [&](keel::usize i) {
+        for (keel::usize i = 0u; i < n; ++i) {
             if (s.isCell()) {
                 const Value &el = s.cellAt(i);
                 res[i] = el.isText()
@@ -125,20 +129,20 @@ Value str2double(const Value &s, keel::Allocator *mr)
                 res[i] = str2doubleParse(s.stringElemRef(i));
             }
             anyComplex = anyComplex || res[i].isComplex;
-        });
+        }
         if (anyComplex) {
             Value out = Value::matrix(r, c, ValueType::COMPLEX, mr);
             keel::c64 *od = out.complexDataMut();
-            detail::forEachIndex(n, [&](keel::usize i) {
+            for (keel::usize i = 0u; i < n; ++i) {
                 od[i] = keel::c64(res[i].re, res[i].im);
-            });
+            }
             return out;
         }
         Value out = Value::matrix(r, c, ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
-        detail::forEachIndex(n, [&](keel::usize i) {
+        for (keel::usize i = 0u; i < n; ++i) {
             od[i] = res[i].re;
-        });
+        }
         return out;
     }
 
@@ -160,10 +164,10 @@ Value convertCharsToStrings(const Value &x, keel::Allocator *mr)
         auto c = d.is3D()
                     ? Value::cell3D(d.rows(), d.cols(), d.pages(), mr)
                     : Value::cell(d.rows(), d.cols(), mr);
-        detail::forEachIndex(x.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < x.numel(); ++i) {
             const auto &e = x.cellAt(i);
             c.cellAt(i) = e.isChar() ? Value::stringScalar(e.asStringRef(), mr) : e;
-        });
+        }
         return c;
     }
     return x;
@@ -186,9 +190,9 @@ Value convertStringsToChars(const Value &x, keel::Allocator *mr)
         auto c = d.is3D()
                     ? Value::cell3D(d.rows(), d.cols(), d.pages(), mr)
                     : Value::cell(d.rows(), d.cols(), mr);
-        detail::forEachIndex(x.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < x.numel(); ++i) {
             c.cellAt(i) = Value::fromString(x.stringElemRef(i), mr);
-        });
+        }
         return c;
     }
     if (x.isCell()) {
@@ -196,10 +200,10 @@ Value convertStringsToChars(const Value &x, keel::Allocator *mr)
         auto c = d.is3D()
                     ? Value::cell3D(d.rows(), d.cols(), d.pages(), mr)
                     : Value::cell(d.rows(), d.cols(), mr);
-        detail::forEachIndex(x.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < x.numel(); ++i) {
             const auto &e = x.cellAt(i);
             c.cellAt(i) = e.isString() ? Value::fromString(e.asStringRef(), mr) : e;
-        });
+        }
         return c;
     }
     return x;
@@ -218,9 +222,9 @@ Value convertContainedStringsToChars(const Value &v, keel::Allocator *mr)
             return Value::fromString(v.asStringRef(), mr);
         }
         auto c = Value::cell(v.numel(), 1u, mr);
-        detail::forEachIndex(v.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < v.numel(); ++i) {
             c.cellAt(i) = Value::fromString(v.stringElemRef(i), mr);
-        });
+        }
         return c;
     }
     if (v.isCell()) {
@@ -228,9 +232,9 @@ Value convertContainedStringsToChars(const Value &v, keel::Allocator *mr)
         auto c = d.is3D()
                     ? Value::cell3D(d.rows(), d.cols(), d.pages(), mr)
                     : Value::cell(d.rows(), d.cols(), mr);
-        detail::forEachIndex(v.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < v.numel(); ++i) {
             c.cellAt(i) = convertContainedStringsToChars(v.cellAt(i), mr);
-        });
+        }
         return c;
     }
     if (v.isStruct() && !v.isStructArray()) {
@@ -241,6 +245,12 @@ Value convertContainedStringsToChars(const Value &v, keel::Allocator *mr)
         return s;
     }
     return v;
+}
+
+void makeValidName(const Value &s, keel::ArrayRef<Value> opts,
+                   keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    ::numkit::makeValidName(s, opts, outs, mr);
 }
 
 } // namespace numkit::str

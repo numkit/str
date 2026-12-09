@@ -178,6 +178,15 @@ TEST(StrCppApiTest, FormattingAndConversions)
     const Value stOut = str::convertContainedStringsToChars(st);
     EXPECT_TRUE(stOut.field("name").isChar());
     EXPECT_EQ(stOut.field("name").asStringRef(), "nk");
+
+    EXPECT_EQ(str::makeValidName(Value::fromString("1st col")).asStringRef(), "x1st_col");
+    auto [vn1, mod1] = str::makeValidName<2u>(Value::fromString("1st col"));
+    EXPECT_EQ(vn1.asStringRef(), "x1st_col");
+    EXPECT_TRUE(mod1.toBool());
+
+    auto [vn2, mod2] = str::makeValidName<2u>(Value::stringScalar("valid_name"));
+    EXPECT_EQ(vn2.stringElemRef(0u), "valid_name");
+    EXPECT_FALSE(mod2.toBool());
 }
 
 TEST(StrCppApiTest, BaseAndHexConversions)
@@ -265,11 +274,14 @@ TEST(StrCppApiTest, LitePluginContextInstallAndInvoke)
         "extractAfter", "extractBefore", "extractBetween", "insertAfter", "insertBefore",
         "eraseBetween", "replaceBetween", "dec2bin", "dec2hex", "dec2base", "base2dec",
         "bin2dec", "hex2dec", "hex2num", "num2hex", "regexp", "regexpi", "regexprep",
-        "regexptranslate", "setstr", "strvcat", "findstr",
+        "regexptranslate", "setstr", "strvcat", "findstr", "makeValidName",
     };
     for (const char *name : kExpectedBuiltins) {
         EXPECT_TRUE(ctx.hasFunction("", name)) << "Missing builtin: " << name;
+        EXPECT_TRUE(ctx.hasFunction("str", name)) << "Missing str builtin: " << name;
     }
+    EXPECT_TRUE(ctx.hasFunction("lang", "makeValidName"));
+    EXPECT_TRUE(ctx.hasFunction("matlab.lang", "makeValidName"));
     EXPECT_FALSE(ctx.hasFunction("", "rat"));
     EXPECT_FALSE(ctx.hasFunction("", "rats"));
     EXPECT_FALSE(ctx.hasFunction("", "str2num"));
@@ -291,4 +303,13 @@ TEST(StrCppApiTest, LitePluginContextInstallAndInvoke)
     ctx.invoke("", "regexp", keel::ArrayRef<Value>(rxArgs, 2u), 2u, keel::MutArrayRef<Value>(rxOuts, 2u));
     EXPECT_DOUBLE_EQ(rxOuts[0].toScalar(), 4.0);
     EXPECT_DOUBLE_EQ(rxOuts[1].toScalar(), 6.0);
+
+    const Value mvnArg = Value::fromString("1st col");
+    for (const char *ns : {"", "str", "lang", "matlab.lang"}) {
+        Value mvnOuts[2];
+        ctx.invoke(ns, "makeValidName", keel::ArrayRef<Value>(&mvnArg, 1u), 2u,
+                   keel::MutArrayRef<Value>(mvnOuts, 2u));
+        EXPECT_EQ(mvnOuts[0].asStringRef(), "x1st_col");
+        EXPECT_TRUE(mvnOuts[1].toBool());
+    }
 }

@@ -760,6 +760,33 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return    Converted Value.
 [[nodiscard]] NUMKIT_STR_API Value convertContainedStringsToChars(const Value &v, keel::Allocator *mr = nullptr);
 
+/// @brief Convert text into valid identifiers (`[N, modified] = makeValidName(s[, opts...])`).
+/// @param s     Text scalar, string array, or cell array of text.
+/// @param opts  Optional Name-Value options.
+/// @param outs  Output slice (`[N]` or `[N, modified]`).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_STR_API void makeValidName(const Value &s, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param s     Text scalar, string array, or cell array of text.
+/// @param opts  Optional Name-Value options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+/// @return      Sanitized identifier(s) matching \p s shape and container class.
+[[nodiscard]] inline Value makeValidName(const Value &s, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value out; makeValidName(s, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+
+/// @brief Typed multi-output @ref makeValidName returning `[N]` or `[N, modified]`.
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param s     Text scalar, string array, or cell array of text.
+/// @param opts  Optional Name-Value options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+/// @return      Structured tuple `{N[, modified]}`.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> makeValidName(const Value &s, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; makeValidName(s, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
 // ── Base & Hexadecimal Conversions ────────────────────────────────────────────
 
 /// @brief Convert non-negative integers to binary char matrix (`dec2bin(d, minDigits)`).

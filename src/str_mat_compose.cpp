@@ -40,11 +40,11 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
         const char *cd = (x.numel() > 0u) ? x.charData() : nullptr;
         auto appendQuotedRow = [&](keel::String &dst, keel::usize r) {
             dst.push_back('\'');
-            detail::forEachIndex(C, [&](keel::usize c) {
+            for (keel::usize c = 0u; c < C; ++c) {
                 const char ch = cd[c * R + r];
                 if (ch == '\'') dst.push_back('\'');
                 dst.push_back(ch);
-            });
+            }
             dst.push_back('\'');
         };
         if (R <= 1u) {
@@ -54,10 +54,10 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
         }
         keel::String out;
         out.push_back('[');
-        detail::forEachIndex(R, [&](keel::usize r) {
+        for (keel::usize r = 0u; r < R; ++r) {
             if (r > 0u) out.push_back(';');
             appendQuotedRow(out, r);
-        });
+        }
         out.push_back(']');
         return Value::fromString(out, mr);
     }
@@ -77,13 +77,13 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
         const keel::u8 *ld = x.logicalData();
         keel::String out;
         out.push_back('[');
-        detail::forEachIndex(R, [&](keel::usize r) {
+        for (keel::usize r = 0u; r < R; ++r) {
             if (r > 0u) out.push_back(';');
-            detail::forEachIndex(C, [&](keel::usize c) {
+            for (keel::usize c = 0u; c < C; ++c) {
                 if (c > 0u) out.push_back(' ');
                 out.append(fmtL(ld[c * R + r] != 0u));
-            });
-        });
+            }
+        }
         out.push_back(']');
         return Value::fromString(out, mr);
     }
@@ -116,13 +116,13 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
         keel::String out;
         out.reserve(x.numel() * keel::as<keel::usize>(prec + 8) + R + 4u);
         out.push_back('[');
-        detail::forEachIndex(R, [&](keel::usize r) {
+        for (keel::usize r = 0u; r < R; ++r) {
             if (r > 0u) out.push_back(';');
-            detail::forEachIndex(C, [&](keel::usize c) {
+            for (keel::usize c = 0u; c < C; ++c) {
                 if (c > 0u) out.push_back(' ');
                 appendFmtC(out, cd[c * R + r]);
-            });
-        });
+            }
+        }
         out.push_back(']');
         return Value::fromString(out, mr);
     }
@@ -138,13 +138,13 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
     keel::String out;
     out.reserve(R * C * keel::as<keel::usize>(prec + 4) + R + 4u);
     out.push_back('[');
-    detail::forEachIndex(R, [&](keel::usize r) {
+    for (keel::usize r = 0u; r < R; ++r) {
         if (r > 0u) out.push_back(';');
-        detail::forEachIndex(C, [&](keel::usize c) {
+        for (keel::usize c = 0u; c < C; ++c) {
             if (c > 0u) out.push_back(' ');
             appendFmt(out, xv[c * R + r]);
-        });
-    });
+        }
+    }
     out.push_back(']');
     return Value::fromString(out, mr);
 }
@@ -212,20 +212,20 @@ Value compose(const Value &fmt, const Value &x, keel::Allocator *mr)
     };
     keel::Array<Value> chunk(scratch.allocator());
     chunk.reserve(M);
-    detail::forEachIndex(R, [&](keel::usize r) {
-        detail::forEachIndex(outCols, [&](keel::usize j) {
+    for (keel::usize r = 0u; r < R; ++r) {
+        for (keel::usize j = 0u; j < outCols; ++j) {
             chunk.clear();
-            detail::forEachIndex(M, [&](keel::usize k) {
+            for (keel::usize k = 0u; k < M; ++k) {
                 const keel::usize col = j * M + k;
                 if (col < C) {
                     chunk.push_back(elemAt(col * R + r));
                 }
-            });
+            }
             const keel::String s =
                 ::numkit::formatOnce(fmtRef, {chunk.data(), chunk.size()}, 0u, true);
             setElem(result, j * R + r, s.as_ref());
-        });
-    });
+        }
+    }
     return result;
 }
 

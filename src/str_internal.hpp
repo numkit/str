@@ -16,40 +16,6 @@
 
 namespace numkit::str::detail {
 
-template <typename Fn>
-inline void forEachIndex(keel::usize count, Fn &&fn)
-{
-    for (keel::usize i = 0u; i < count; ++i) {
-        fn(i);
-    }
-}
-
-template <typename Fn>
-inline void forEachRange(keel::usize begin, keel::usize end, Fn &&fn)
-{
-    for (keel::usize i = begin; i < end; ++i) {
-        fn(i);
-    }
-}
-
-template <typename CondFn, typename BodyFn>
-inline void whileLoop(CondFn &&cond, BodyFn &&body)
-{
-    while (cond()) {
-        body();
-    }
-}
-
-template <typename BodyFn>
-inline void loopUntilBreak(BodyFn &&body)
-{
-    while (true) {
-        if (!body()) {
-            break;
-        }
-    }
-}
-
 inline keel::usize matchDelimAt(keel::StringRef s,
                                 keel::usize i,
                                 keel::ArrayRef<keel::String> delims)

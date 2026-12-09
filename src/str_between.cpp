@@ -84,23 +84,21 @@ keel::Array<BetweenMatch> findAllBetweenPairs(keel::StringRef ss,
     }
 
     keel::usize cursor = 0u;
-    detail::whileLoop([&]() { return cursor < ss.size(); }, [&]() {
+    while (cursor < ss.size()) {
         const keel::usize relS = ss.substr(cursor, ss.size() - cursor).find(sp);
         if (relS == keel::kInvalidIndex) {
-            cursor = ss.size();
-            return;
+            break;
         }
         const keel::usize sPos = cursor + relS;
         const keel::usize innerBeg = sPos + sp.size();
         const keel::usize relE = ss.substr(innerBeg, ss.size() - innerBeg).find(ep);
         if (relE == keel::kInvalidIndex) {
-            cursor = ss.size();
-            return;
+            break;
         }
         const keel::usize ePos = innerBeg + relE;
         matches.push_back({sPos, innerBeg, ePos, ePos + ep.size()});
         cursor = ePos + ep.size();
-    });
+    }
     return matches;
 }
 
@@ -149,12 +147,12 @@ Value extractBetween(const Value &s, const Value &start, const Value &end, bool 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto matches = findAllBetweenPairs(ss, start, end, scratch.allocator());
     auto c = Value::cell(matches.size(), 1u, mr);
-    detail::forEachIndex(matches.size(), [&](keel::usize i) {
+    for (keel::usize i = 0u; i < matches.size(); ++i) {
         const auto &m = matches[i];
         const keel::usize beg = inclusive ? m.openBegin : m.openEnd;
         const keel::usize endIdx = inclusive ? m.closeEnd : m.closeBegin;
         c.cellAt(i) = strLikeOf(s, ss.substr(beg, endIdx - beg), mr);
-    });
+    }
     return c;
 }
 

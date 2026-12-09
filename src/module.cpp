@@ -37,7 +37,10 @@ void rt_sscanf(const Value &str,
     ::numkit::sscanf(fullArgs.as_ref(), outs, mr);
 }
 
-static constexpr BuiltinEntry kStrBuiltins[] = {
+using MakeValidNameFn = void (*)(const Value &, keel::ArrayRef<Value>,
+                                 keel::MutArrayRef<Value>, keel::Allocator *);
+
+static constexpr BuiltinEntry kStrEntries[] = {
     entry<"sprintf", &::numkit::sprintfCall, 1u>(),
     entry<"sscanf", &rt_sscanf, 2u, 4u>(),
     entry<"convertContainedStringsToChars", &convertContainedStringsToChars>(),
@@ -120,13 +123,21 @@ static constexpr BuiltinEntry kStrBuiltins[] = {
     entryOpts<"setstr", 1u, 1u, &::numkit::charArray>(),
     entryOpts<"strvcat", 0u, 0u, &::numkit::strvcat>(),
     entry<"findstr", &findstr>(),
+    sys::entryMultiOpts<"makeValidName", 1u, 2u, static_cast<MakeValidNameFn>(&makeValidName)>(),
+};
+
+static constexpr BuiltinEntry kLangStrEntries[] = {
+    sys::entryMultiOpts<"makeValidName", 1u, 2u, static_cast<MakeValidNameFn>(&makeValidName)>(),
 };
 
 } // namespace
 
 void install(PluginContext &ctx)
 {
-    ctx.registerFunctions("", keel::ArrayRef<BuiltinEntry>(kStrBuiltins));
+    ctx.registerFunctions("str", keel::ArrayRef<BuiltinEntry>(kStrEntries));
+    ctx.registerFunctions("", keel::ArrayRef<BuiltinEntry>(kStrEntries));
+    ctx.registerFunctions("lang", keel::ArrayRef<BuiltinEntry>(kLangStrEntries));
+    ctx.registerFunctions("matlab.lang", keel::ArrayRef<BuiltinEntry>(kLangStrEntries));
 }
 
 } // namespace numkit::str

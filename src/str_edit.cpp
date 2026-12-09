@@ -35,15 +35,15 @@ keel::usize defaultPadWidth(const Value &s)
 {
     keel::usize mx = 0u;
     if (s.isCell()) {
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             mx = keel::max(mx, s.cellAt(i).toString().size());
-        });
+        }
         return mx;
     }
     if (s.isString()) {
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             mx = keel::max(mx, s.stringElem(i).size());
-        });
+        }
         return mx;
     }
     return s.toString().size();
@@ -64,10 +64,14 @@ keel::String padOne(keel::StringRef r, keel::usize n, keel::StringRef sd, char c
         const keel::usize left = padLen / 2u;
         out.resize(left, ch);
         out.append(r);
-        detail::forEachIndex(padLen - left, [&](keel::usize) { out.push_back(ch); });
+        for (keel::usize k = 0u; k < padLen - left; ++k) {
+            out.push_back(ch);
+        }
     } else {
         out.append(r);
-        detail::forEachIndex(padLen, [&](keel::usize) { out.push_back(ch); });
+        for (keel::usize k = 0u; k < padLen; ++k) {
+            out.push_back(ch);
+        }
     }
     return out;
 }
@@ -101,14 +105,16 @@ Value strtrim(const Value &s, keel::Allocator *mr)
             return c == ' ' || c == '\t' || c == '\r' || c == '\n';
         };
         keel::usize start = 0u;
-        detail::whileLoop([&]() { return start < r.size() && isTrimWs(r[start]); },
-                          [&]() { ++start; });
+        while (start < r.size() && isTrimWs(r[start])) {
+            ++start;
+        }
         if (start == r.size()) {
             return keel::String();
         }
         keel::usize end = r.size() - 1u;
-        detail::whileLoop([&]() { return end > start && isTrimWs(r[end]); },
-                          [&]() { --end; });
+        while (end > start && isTrimWs(r[end])) {
+            --end;
+        }
         return keel::String::from(r.substr(start, end - start + 1u));
     };
     return detail::mapStringPreserveClass(s, op, mr);
@@ -121,8 +127,9 @@ Value deblank(const Value &s, keel::Allocator *mr)
             return c == '\0' || c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
         };
         keel::usize len = r.size();
-        detail::whileLoop([&]() { return len > 0u && isDeblankWs(r[len - 1u]); },
-                          [&]() { --len; });
+        while (len > 0u && isDeblankWs(r[len - 1u])) {
+            --len;
+        }
         return keel::String::from(r.substr(0u, len));
     };
     return detail::mapStringPreserveClass(s, op, mr);
@@ -152,12 +159,14 @@ Value strip(const Value &s, const Value &side, const Value &ch, keel::Allocator 
         keel::usize beg = 0u;
         keel::usize end = r.size();
         if (sdRef == "left" || sdRef == "both") {
-            detail::whileLoop([&]() { return beg < end && csRef.find(r[beg]) != keel::kInvalidIndex; },
-                              [&]() { ++beg; });
+            while (beg < end && csRef.find(r[beg]) != keel::kInvalidIndex) {
+                ++beg;
+            }
         }
         if (sdRef == "right" || sdRef == "both") {
-            detail::whileLoop([&]() { return end > beg && csRef.find(r[end - 1u]) != keel::kInvalidIndex; },
-                              [&]() { --end; });
+            while (end > beg && csRef.find(r[end - 1u]) != keel::kInvalidIndex) {
+                --end;
+            }
         }
         return keel::String::from(r.substr(beg, end - beg));
     };
@@ -210,11 +219,11 @@ Value strjust(const Value &M, keel::StringRef side, keel::Allocator *mr)
     Value res = Value::matrix(rows, cols, ValueType::CHAR, mr);
     char *out = res.charDataMut();
     keel::mem_set(out, ' ', rows * cols);
-    detail::forEachIndex(rows, [&](keel::usize r) {
+    for (keel::usize r = 0u; r < rows; ++r) {
         keel::usize firstNonSp = cols;
         keel::usize lastNonSp = 0u;
         bool hasNonSp = false;
-        detail::forEachIndex(cols, [&](keel::usize c) {
+        for (keel::usize c = 0u; c < cols; ++c) {
             const char ch = src[c * rows + r];
             if (ch != ' ') {
                 if (!hasNonSp) {
@@ -223,9 +232,9 @@ Value strjust(const Value &M, keel::StringRef side, keel::Allocator *mr)
                 }
                 lastNonSp = c;
             }
-        });
+        }
         if (!hasNonSp) {
-            return;
+            continue;
         }
         const keel::usize len = lastNonSp - firstNonSp + 1u;
         keel::usize target = 0u;
@@ -236,10 +245,10 @@ Value strjust(const Value &M, keel::StringRef side, keel::Allocator *mr)
             throw Error("strjust: side must be 'left', 'right', or 'center'",
                         0, 0, "strjust", "", "numkit:strjust:badSide");
         }
-        detail::forEachIndex(len, [&](keel::usize c) {
+        for (keel::usize c = 0u; c < len; ++c) {
             out[(target + c) * rows + r] = src[(firstNonSp + c) * rows + r];
-        });
-    });
+        }
+    }
     return res;
 }
 
@@ -274,9 +283,9 @@ Value strlength(const Value &s, keel::Allocator *mr)
         }
         auto result = Value::like(s, ValueType::DOUBLE, mr);
         keel::f64 *rd = result.doubleDataMut();
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             rd[i] = keel::as<keel::f64>(s.stringElemRef(i).size());
-        });
+        }
         return result;
     }
     if (s.isChar()) {

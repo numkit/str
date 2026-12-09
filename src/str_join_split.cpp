@@ -29,16 +29,15 @@ void splitKeepEmpty(keel::StringRef s, keel::StringRef delim,
         return;
     }
     keel::usize pos = 0u;
-    detail::loopUntilBreak([&]() -> bool {
+    while (true) {
         const keel::usize rel = s.substr(pos, s.size() - pos).find(delim);
         if (rel == keel::kInvalidIndex) {
             out.push_back(s.substr(pos, s.size() - pos));
-            return false;
+            break;
         }
         out.push_back(s.substr(pos, rel));
         pos += rel + delim.size();
-        return true;
-    });
+    }
 }
 
 } // namespace
@@ -65,7 +64,7 @@ Value strcat(keel::ArrayRef<Value> parts, keel::Allocator *mr)
     if (anyCell) {
         Value out = Value::cell(targetRows, targetCols, mr);
         const keel::usize n = targetRows * targetCols;
-        detail::forEachIndex(n, [&](keel::usize i) {
+        for (keel::usize i = 0u; i < n; ++i) {
             keel::String s;
             keel::for_each(parts, [&](const Value &p) {
                 if (p.isCell()) {
@@ -83,13 +82,13 @@ Value strcat(keel::ArrayRef<Value> parts, keel::Allocator *mr)
                 }
             });
             out.cellAt(i) = Value::fromString(s, mr);
-        });
+        }
         return out;
     }
     if (anyNonScalarStr) {
         Value out = Value::stringArray(targetRows, targetCols, mr);
         const keel::usize n = targetRows * targetCols;
-        detail::forEachIndex(n, [&](keel::usize i) {
+        for (keel::usize i = 0u; i < n; ++i) {
             keel::String s;
             keel::for_each(parts, [&](const Value &p) {
                 if (p.isString() && p.numel() != 1u) {
@@ -101,7 +100,7 @@ Value strcat(keel::ArrayRef<Value> parts, keel::Allocator *mr)
                 }
             });
             out.stringElemSet(i, s);
-        });
+        }
         return out;
     }
     keel::String result;
@@ -135,21 +134,21 @@ Value strjoin(const Value &c, const Value &delim, keel::Allocator *mr)
                         "element than the first argument",
                         0, 0, "strjoin", "", "numkit:strjoin:badDelimCount");
         }
-        detail::forEachIndex(n, [&](keel::usize i) {
+        for (keel::usize i = 0u; i < n; ++i) {
             if (i > 0u) {
                 out.append(delim.cellAt(i - 1u).asStringRef());
             }
             out.append(c.cellAt(i).asStringRef());
-        });
+        }
     } else {
         const keel::StringRef sep =
             delim.isEmpty() ? keel::StringRef(" ") : delim.asStringRef();
-        detail::forEachIndex(n, [&](keel::usize i) {
+        for (keel::usize i = 0u; i < n; ++i) {
             if (i > 0u) {
                 out.append(sep);
             }
             out.append(c.cellAt(i).asStringRef());
-        });
+        }
     }
     return Value::fromString(out, mr);
 }
@@ -184,26 +183,26 @@ Value join(const Value &arr, const Value &delim, keel::Allocator *mr)
 
     if (rows == 1u || cols == 1u) {
         keel::String out;
-        detail::forEachIndex(arr.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < arr.numel(); ++i) {
             if (i > 0u) {
                 out.append(d);
             }
             appendElem(out, i);
-        });
+        }
         return Value::stringScalar(out, mr);
     }
 
     Value r = Value::stringArray(rows, 1u, mr);
-    detail::forEachIndex(rows, [&](keel::usize row) {
+    for (keel::usize row = 0u; row < rows; ++row) {
         keel::String out;
-        detail::forEachIndex(cols, [&](keel::usize col) {
+        for (keel::usize col = 0u; col < cols; ++col) {
             if (col > 0u) {
                 out.append(d);
             }
             appendElem(out, col * rows + row);
-        });
+        }
         r.stringElemSet(row, out);
-    });
+    }
     return r;
 }
 
@@ -243,21 +242,21 @@ void strsplit(const Value &s, keel::ArrayRef<Value> opts,
         detail::appendDefaultWhitespace(delims);
     }
     const keel::usize nPairs = (opts.size() > optStart) ? (opts.size() - optStart) / 2u : 0u;
-    detail::forEachIndex(nPairs, [&](keel::usize pIdx) {
+    for (keel::usize pIdx = 0u; pIdx < nPairs; ++pIdx) {
         const keel::usize k = optStart + pIdx * 2u;
         keel::String name = opts[k].toString();
         name.to_ascii_lower_in_place();
         if (name == "collapsedelimiters") {
             collapse = !opts[k + 1u].isEmpty() && opts[k + 1u].toScalar() != 0.0;
         }
-    });
+    }
     if (outs.size() >= 2u) {
         keel::Array<keel::String> matched(scratch.allocator());
         outs[0] = detail::strsplitImpl(s.toString(), delims.as_ref(), collapse, mr, &matched);
         auto mc = Value::cell(1u, matched.size(), mr);
-        detail::forEachIndex(matched.size(), [&](keel::usize k) {
+        for (keel::usize k = 0u; k < matched.size(); ++k) {
             mc.cellAt(k) = Value::fromString(matched[k], mr);
-        });
+        }
         outs[1] = mc;
     } else if (!outs.empty()) {
         outs[0] = detail::strsplitImpl(s.toString(), delims.as_ref(), collapse, mr);
@@ -275,16 +274,16 @@ Value split(const Value &s, const Value &delim, keel::Allocator *mr)
 
     if (s.isString()) {
         Value r = Value::stringArray(parts.size(), 1u, mr);
-        detail::forEachIndex(parts.size(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < parts.size(); ++i) {
             r.stringElemSet(i, parts[i]);
-        });
+        }
         return r;
     }
 
     Value c = Value::cell(parts.size(), 1u, mr);
-    detail::forEachIndex(parts.size(), [&](keel::usize i) {
+    for (keel::usize i = 0u; i < parts.size(); ++i) {
         c.cellAt(i) = Value::fromString(parts[i], mr);
-    });
+    }
     return c;
 }
 
@@ -306,7 +305,7 @@ Value splitlines(const Value &s, keel::Allocator *mr)
     keel::Array<keel::String> parts(salloc);
     keel::String cur(salloc);
     keel::usize i = 0u;
-    detail::whileLoop([&]() { return i < ss.size(); }, [&]() {
+    while (i < ss.size()) {
         const char c = ss[i];
         if (c == '\r') {
             parts.push_back(keel::move(cur));
@@ -321,12 +320,12 @@ Value splitlines(const Value &s, keel::Allocator *mr)
             cur.push_back(c);
         }
         ++i;
-    });
+    }
     parts.push_back(keel::move(cur));
     auto out = Value::cell(parts.size(), 1u, mr);
-    detail::forEachIndex(parts.size(), [&](keel::usize k) {
+    for (keel::usize k = 0u; k < parts.size(); ++k) {
         out.cellAt(k) = Value::fromString(parts[k], mr);
-    });
+    }
     return out;
 }
 
@@ -341,11 +340,13 @@ void strtok(const Value &str, const Value &delimVal,
     auto isDelim = [&](char c) { return delimRef.find(c) != keel::kInvalidIndex; };
 
     keel::usize start = 0u;
-    detail::whileLoop([&]() { return start < s.size() && isDelim(s[start]); },
-                      [&]() { ++start; });
+    while (start < s.size() && isDelim(s[start])) {
+        ++start;
+    }
     keel::usize end = start;
-    detail::whileLoop([&]() { return end < s.size() && !isDelim(s[end]); },
-                      [&]() { ++end; });
+    while (end < s.size() && !isDelim(s[end])) {
+        ++end;
+    }
 
     if (!outs.empty()) {
         outs[0] = Value::fromString(s.substr(start, end - start), mr);
@@ -385,15 +386,15 @@ Value stringsND(keel::ArrayRef<keel::usize> dims, keel::Allocator *mr)
     keel::usize p = 0u;
     if (ndim >= 3u) {
         p = 1u;
-        detail::forEachRange(2u, ndim, [&](keel::usize i) {
+        for (keel::usize i = 2u; i < ndim; ++i) {
             p *= dims[i];
-        });
+        }
     }
     auto v = (p == 0u) ? Value::stringArray(r, c, mr)
                        : Value::stringArray3D(r, c, p, mr);
-    detail::forEachIndex(v.numel(), [&](keel::usize i) {
+    for (keel::usize i = 0u; i < v.numel(); ++i) {
         v.stringElemSet(i, "");
-    });
+    }
     return v;
 }
 

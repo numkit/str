@@ -82,19 +82,19 @@ Value strCmpElementwise(const Value &a, const Value &b, Pred cmp,
     }
     const keel::StringRef scalA = ac ? keel::StringRef{} : a.asStringRef();
     const keel::StringRef scalB = bc ? keel::StringRef{} : b.asStringRef();
-    detail::forEachIndex(n, [&](keel::usize i) {
+    for (keel::usize i = 0u; i < n; ++i) {
         const keel::usize ia = (na == 1u) ? 0u : i;
         const keel::usize ib = (nb == 1u) ? 0u : i;
         if ((ac && !elemIsText(a, ia)) || (bc && !elemIsText(b, ib))) {
             od[i] = 0u;
-            return;
+            continue;
         }
         const keel::StringRef sa = !ac ? scalA
             : (a.isCell() ? a.cellAt(ia).asStringRef() : a.stringElemRef(ia));
         const keel::StringRef sb = !bc ? scalB
             : (b.isCell() ? b.cellAt(ib).asStringRef() : b.stringElemRef(ib));
         od[i] = cmp(sa, sb) ? 1u : 0u;
-    });
+    }
     return out;
 }
 
@@ -145,10 +145,10 @@ Value strPredicate(const Value &s,
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
         Value out = Value::matrixUninit(r, c, ValueType::LOGICAL, mr);
         keel::u8 *od = out.logicalDataMut();
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             const keel::StringRef el = s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i);
             od[i] = strMatchAny(el, pats.as_ref(), ignoreCase, pred) ? 1u : 0u;
-        });
+        }
         return out;
     }
     return Value::logicalScalar(strMatchAny(s.asStringRef(), pats.as_ref(), ignoreCase, pred), mr);
@@ -160,16 +160,16 @@ bool parseIgnoreCaseOption(keel::ArrayRef<Value> opts)
     if (opts.size() < 2u) {
         return false;
     }
-    detail::forEachIndex(opts.size() - 1u, [&](keel::usize i) {
+    for (keel::usize i = 0u; i + 1u < opts.size(); ++i) {
         if (!opts[i].isText()) {
-            return;
+            continue;
         }
         keel::String k = opts[i].toString();
         k.to_ascii_lower_in_place();
         if (k == "ignorecase") {
             ignoreCase = opts[i + 1u].toBool();
         }
-    });
+    }
     return ignoreCase;
 }
 
@@ -182,9 +182,9 @@ Value applyCharPred(const Value &s, PredFn pred, keel::Allocator *mr)
         auto r = Value::forDimsUninit(s.dims(), ValueType::LOGICAL, mr);
         keel::u8 *rd = r.logicalDataMut();
         const keel::usize count = keel::min(n, r.numel());
-        detail::forEachIndex(count, [&](keel::usize i) {
+        for (keel::usize i = 0u; i < count; ++i) {
             rd[i] = pred(str[i]) ? 1u : 0u;
-        });
+        }
         return r;
     }
     if (s.isString()) {
@@ -192,9 +192,9 @@ Value applyCharPred(const Value &s, PredFn pred, keel::Allocator *mr)
             const keel::StringRef str = s.asStringRef();
             auto r = Value::matrixUninit(1u, str.size(), ValueType::LOGICAL, mr);
             keel::u8 *rd = r.logicalDataMut();
-            detail::forEachIndex(str.size(), [&](keel::usize i) {
+            for (keel::usize i = 0u; i < str.size(); ++i) {
                 rd[i] = pred(str[i]) ? 1u : 0u;
-            });
+            }
             return r;
         }
         throw Error("char-predicate: string-array form not supported",
@@ -256,30 +256,31 @@ Value strmatch(const Value &patVal, const Value &arr, const Value &mode, keel::A
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> hits(scratch.allocator());
     if (arr.isCell() || arr.isString()) {
-        detail::forEachIndex(arr.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < arr.numel(); ++i) {
             const keel::String s = arr.isCell() ? arr.cellAt(i).toString() : arr.stringElem(i);
             const bool m = exact ? (s == pat) : s.as_ref().starts_with(pat);
             if (m) {
                 hits.push_back(keel::as<keel::f64>(i + 1u));
             }
-        });
+        }
     } else if (arr.isChar()) {
         const keel::usize R = arr.dims().rows();
         const keel::usize C = arr.dims().cols();
         const char *cd = arr.charData();
-        detail::forEachIndex(R, [&](keel::usize r) {
+        for (keel::usize r = 0u; r < R; ++r) {
             keel::String s(scratch.allocator());
             s.reserve(C);
-            detail::forEachIndex(C, [&](keel::usize c) {
+            for (keel::usize c = 0u; c < C; ++c) {
                 s.push_back(cd[c * R + r]);
-            });
-            detail::whileLoop([&]() { return exact && !s.empty() && s.back() == ' '; },
-                              [&]() { s.pop_back(); });
+            }
+            while (exact && !s.empty() && s.back() == ' ') {
+                s.pop_back();
+            }
             const bool m = exact ? (s == pat) : s.as_ref().starts_with(pat);
             if (m) {
                 hits.push_back(keel::as<keel::f64>(r + 1u));
             }
-        });
+        }
     }
     if (hits.empty()) {
         return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
@@ -304,9 +305,9 @@ Value matches(const Value &s, const Value &pat, keel::Allocator *mr)
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
         Value out = Value::matrix(r, c, ValueType::LOGICAL, mr);
         keel::u8 *od = out.logicalDataMut();
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             od[i] = matchOne(s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i)) ? 1u : 0u;
-        });
+        }
         return out;
     }
     return Value::logicalScalar(matchOne(s.asStringRef()), mr);
@@ -330,9 +331,9 @@ Value matches(const Value &s, const Value &pat, keel::ArrayRef<Value> opts, keel
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
         Value out = Value::matrix(r, c, ValueType::LOGICAL, mr);
         keel::u8 *od = out.logicalDataMut();
-        detail::forEachIndex(s.numel(), [&](keel::usize i) {
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
             od[i] = matchOne(s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i)) ? 1u : 0u;
-        });
+        }
         return out;
     }
     return Value::logicalScalar(matchOne(s.asStringRef()), mr);
@@ -447,11 +448,12 @@ Value validatestring(const Value &str, const Value &valid, keel::Allocator *mr)
     }
 
     keel::usize exactHit = keel::kInvalidIndex;
-    detail::forEachIndex(cands.size(), [&](keel::usize i) {
-        if (exactHit == keel::kInvalidIndex && cands[i].equals_ignore_ascii_case(sRef)) {
+    for (keel::usize i = 0u; i < cands.size(); ++i) {
+        if (cands[i].equals_ignore_ascii_case(sRef)) {
             exactHit = i;
+            break;
         }
-    });
+    }
     if (exactHit != keel::kInvalidIndex) {
         return Value::fromString(cands[exactHit], mr);
     }
