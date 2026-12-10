@@ -39,7 +39,9 @@ Value rowCellOfStrings(const keel::StringRef *v, keel::usize n, keel::Allocator 
 {
     auto out = Value::cell(1u, n, mr);
     for (keel::usize i = 0u; i < n; ++i) {
-        out.cellAt(i) = Value::fromString(v[i], mr);
+        out.cellAt(i) = v[i].empty()
+            ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
+            : Value::fromString(v[i], mr);
     }
     return out;
 }
@@ -99,7 +101,7 @@ void regexpDispatch(const Value &s, const Value &pat, keel::ArrayRef<Value> opts
                     keel::MutArrayRef<Value> outs, bool ignoreCase, const char *fn,
                     keel::Allocator *mr)
 {
-    keel::StringRef opt;
+    keel::SmallArray<keel::StringRef, 8> outOpts;
     bool once = false;
     keel::for_each(opts, [&](const Value &arg) {
         if (!arg.isText()) {
@@ -111,26 +113,33 @@ void regexpDispatch(const Value &s, const Value &pat, keel::ArrayRef<Value> opts
             once = true;
             return;
         }
-        if (opt.empty()) opt = o;
+        outOpts.push_back(o);
     });
-    if (once) {
-        if (!outs.empty()) {
-            outs[0] = regexpFindOnce(s, pat, opt, ignoreCase, mr);
+    if (!outOpts.empty()) {
+        if (outs.size() > outOpts.size()) {
+            throw Error("Too many output arguments.", 0, 0, fn, "", keel::format("numkit:{}:nargout", fn));
         }
-        return;
-    }
-    if (!opt.empty() || outs.size() <= 1u) {
-        if (!outs.empty()) {
-            outs[0] = regexpFind(s, pat, opt, ignoreCase, mr);
+        const keel::usize k = outs.empty() ? 1u : keel::min<keel::usize>(outs.size(), outOpts.size());
+        for (keel::usize i = 0u; i < k; ++i) {
+            if (!outs.empty()) {
+                outs[i] = once ? regexpFindOnce(s, pat, outOpts[i], ignoreCase, mr)
+                               : regexpFind(s, pat, outOpts[i], ignoreCase, mr);
+            }
         }
         return;
     }
     static constexpr const char *kOrder[] = {
         "start", "end", "tokenExtents", "match", "tokens", "names", "split"
     };
-    const keel::usize k = keel::min<keel::usize>(outs.size(), 7u);
+    if (outs.size() > 7u) {
+        throw Error("Too many output arguments.", 0, 0, fn, "", keel::format("numkit:{}:nargout", fn));
+    }
+    const keel::usize k = outs.empty() ? 1u : keel::min<keel::usize>(outs.size(), 7u);
     for (keel::usize i = 0u; i < k; ++i) {
-        outs[i] = regexpFind(s, pat, kOrder[i], ignoreCase, mr);
+        if (!outs.empty()) {
+            outs[i] = once ? regexpFindOnce(s, pat, kOrder[i], ignoreCase, mr)
+                           : regexpFind(s, pat, kOrder[i], ignoreCase, mr);
+        }
     }
 }
 
@@ -363,6 +372,26 @@ Value regexprep(const Value &s, const Value &pat, const Value &rep,
                     0, 0, "regexprep", "", "numkit:regexprep:repCount");
     }
 
+    if (s.isString()) {
+        const Dims &sd = s.dims();
+        Value out = (sd.ndim() >= 4)
+            ? [&]() {
+                keel::usize buf[Dims::kMaxRank];
+                for (keel::i32 i = 0; i < sd.ndim(); ++i) buf[i] = sd.dim(i);
+                return Value::stringArrayND(buf, sd.ndim(), mr);
+              }()
+            : (sd.ndim() == 3 ? Value::stringArray3D(sd.rows(), sd.cols(), sd.pages(), mr)
+                              : Value::stringArray(sd.rows(), sd.cols(), mr));
+        for (keel::usize i = 0u; i < s.numel(); ++i) {
+            if (s.stringIsMissing(i)) {
+                out.stringSetMissing(i);
+            } else {
+                out.stringElemSet(i,
+                    regexrepSeq(s.stringElemRef(i), pats.as_ref(), reps.as_ref(), ignoreCase, once, salloc));
+            }
+        }
+        return out;
+    }
     if (s.isCell()) {
         const keel::usize r = keel::as<keel::usize>(s.dims().rows());
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());

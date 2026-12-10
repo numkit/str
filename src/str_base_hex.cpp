@@ -149,7 +149,9 @@ Value base2decFixed(const Value &s, keel::i32 base, keel::Allocator *mr)
         return out;
     }
     if (s.isCell() || (s.isString() && !s.isScalar())) {
-        Value out = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
+        const keel::usize outR = s.isCell() ? s.numel() : s.dims().rows();
+        const keel::usize outC = s.isCell() ? 1u : s.dims().cols();
+        Value out = Value::matrix(outR, outC, ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
             const keel::StringRef sr = s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i);
@@ -218,25 +220,7 @@ Value base2dec(const Value &s, keel::i32 base, keel::Allocator *mr)
         throw Error("base2dec: base must be in 2..36",
                     0, 0, "base2dec", "", "numkit:base2dec:badBase");
     }
-    const keel::usize rows = keel::as<keel::usize>(s.dims().rows());
-    if (rows > 1u && s.type() == ValueType::CHAR) {
-        const keel::usize cols = s.numel() / rows;
-        const char *src = s.charData();
-        Value out = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        keel::String row(scratch.allocator());
-        row.reserve(cols);
-        for (keel::usize r = 0u; r < rows; ++r) {
-            row.clear();
-            for (keel::usize c = 0u; c < cols; ++c) {
-                row.push_back(src[c * rows + r]);
-            }
-            od[r] = keel::as<keel::f64>(parseBaseN(row.as_ref(), base));
-        }
-        return out;
-    }
-    return Value::scalar(keel::as<keel::f64>(parseBaseN(s.asStringRef(), base)), mr);
+    return base2decFixed(s, base, mr);
 }
 
 Value base2dec(const Value &s, const Value &baseVal, keel::Allocator *mr)
@@ -278,7 +262,9 @@ Value hex2num(const Value &s, keel::Allocator *mr)
         return out;
     }
     if (s.isCell() || (s.isString() && !s.isScalar())) {
-        Value out = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
+        const keel::usize outR = s.isCell() ? s.numel() : s.dims().rows();
+        const keel::usize outC = s.isCell() ? 1u : s.dims().cols();
+        Value out = Value::matrix(outR, outC, ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
             const keel::StringRef sr = s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i);

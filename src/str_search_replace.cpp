@@ -187,7 +187,6 @@ Value strrep(const Value &s, const Value &oldPat, const Value &newPat, keel::All
 
 Value replace(const Value &s, const Value &oldPat, const Value &newPat, keel::Allocator *mr)
 {
-    const keel::StringRef ss = s.asStringRef();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::String> olds(scratch.allocator());
     keel::Array<keel::String> news(scratch.allocator());
@@ -198,26 +197,29 @@ Value replace(const Value &s, const Value &oldPat, const Value &newPat, keel::Al
                     0, 0, "replace", "", "numkit:replace:sizeMismatch");
     }
 
-    keel::String out;
-    out.reserve(ss.size());
-    keel::usize i = 0u;
-    while (i < ss.size()) {
-        bool matched = false;
-        for (keel::usize k = 0u; k < olds.size(); ++k) {
-            const keel::StringRef o = olds[k].as_ref();
-            if (!o.empty() && i + o.size() <= ss.size() && ss.substr(i, o.size()) == o) {
-                out.append(((news.size() == 1u) ? news[0] : news[k]).as_ref());
-                i += o.size();
-                matched = true;
-                break;
+    auto op = [&](keel::StringRef ss) -> keel::String {
+        keel::String out;
+        out.reserve(ss.size());
+        keel::usize i = 0u;
+        while (i < ss.size()) {
+            bool matched = false;
+            for (keel::usize k = 0u; k < olds.size(); ++k) {
+                const keel::StringRef o = olds[k].as_ref();
+                if (!o.empty() && i + o.size() <= ss.size() && ss.substr(i, o.size()) == o) {
+                    out.append(((news.size() == 1u) ? news[0] : news[k]).as_ref());
+                    i += o.size();
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                out.push_back(ss[i]);
+                ++i;
             }
         }
-        if (!matched) {
-            out.push_back(ss[i]);
-            ++i;
-        }
-    }
-    return s.isString() ? Value::stringScalar(out, mr) : Value::fromString(out, mr);
+        return out;
+    };
+    return detail::mapStringPreserveClass(s, op, mr);
 }
 
 Value erase(const Value &s, const Value &pat, keel::Allocator *mr)

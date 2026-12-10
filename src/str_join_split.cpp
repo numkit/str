@@ -265,10 +265,54 @@ void strsplit(const Value &s, keel::ArrayRef<Value> opts,
 
 Value split(const Value &s, const Value &delim, keel::Allocator *mr)
 {
-    const keel::StringRef sRef = s.asStringRef();
     const keel::StringRef dRef = delim.asStringRef();
-
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+
+    if (s.isString() && s.numel() > 1u) {
+        const keel::usize n = s.numel();
+        keel::Array<keel::Array<keel::StringRef>> elemParts(scratch.allocator());
+        elemParts.reserve(n);
+        keel::usize expectedK = keel::kInvalidIndex;
+        for (keel::usize i = 0u; i < n; ++i) {
+            keel::Array<keel::StringRef> p(scratch.allocator());
+            if (!s.stringIsMissing(i)) {
+                splitKeepEmpty(s.stringElemRef(i), dRef, p);
+                if (expectedK == keel::kInvalidIndex) {
+                    expectedK = p.size();
+                } else if (p.size() != expectedK) {
+                    throw Error("Size of split dimension must match across elements",
+                                0, 0, "split", "", "nk:split:sizeMismatch");
+                }
+            }
+            elemParts.push_back(keel::move(p));
+        }
+        const keel::usize k = (expectedK == keel::kInvalidIndex) ? 1u : expectedK;
+        const Dims &sd = s.dims();
+        Value r;
+        if (sd.ndim() == 2 && sd.cols() == 1u) {
+            r = Value::stringArray(sd.rows(), k, mr);
+        } else {
+            const keel::i32 nd = sd.ndim();
+            keel::usize outD[Dims::kMaxRank];
+            for (keel::i32 d = 0; d < nd; ++d) outD[d] = sd.dim(d);
+            outD[nd] = k;
+            r = Value::stringArrayND(outD, nd + 1, mr);
+        }
+        for (keel::usize i = 0u; i < n; ++i) {
+            for (keel::usize j = 0u; j < k; ++j) {
+                if (s.stringIsMissing(i))
+                    r.stringSetMissing(j * n + i);
+                else
+                    r.stringElemSet(j * n + i, elemParts[i][j]);
+            }
+        }
+        return r;
+    }
+
+    if (s.isString() && s.stringIsMissing(0u))
+        return Value::stringMissing(mr);
+
+    const keel::StringRef sRef = s.asStringRef();
     keel::Array<keel::StringRef> parts(scratch.allocator());
     splitKeepEmpty(sRef, dRef, parts);
 
