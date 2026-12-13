@@ -107,7 +107,7 @@ Value count(const Value &s, const Value &pat, keel::Allocator *mr)
 
 Value count(const Value &s, const Value &pat, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     return count(s, pat, mr);
 }
 

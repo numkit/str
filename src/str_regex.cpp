@@ -444,7 +444,7 @@ Value regexptranslate(keel::StringRef op, const Value &str, keel::Allocator *mr)
 
 Value regexptranslate(const Value &op, const Value &str, const Value &opt3, keel::Allocator *mr)
 {
-    (void)opt3;
+    keel::unused(opt3);
     if (!op.isText()) {
         throw Error("regexptranslate: op must be a char or string",
                     0, 0, "regexptranslate", "", "numkit:regexptranslate:badOp");
@@ -459,7 +459,7 @@ Value regexptranslate(const Value &op, const Value &str, const Value &opt3, keel
 void regexValidate(keel::StringRef pattern, bool ignoreCase, keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)compileRegex(pattern, ignoreCase, scratch.allocator());
+    keel::discard(compileRegex(pattern, ignoreCase, scratch.allocator()));
 }
 
 bool regexSearch(keel::StringRef text, keel::StringRef pattern, bool ignoreCase, keel::Allocator *mr)

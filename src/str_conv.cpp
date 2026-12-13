@@ -175,7 +175,7 @@ Value convertCharsToStrings(const Value &x, keel::Allocator *mr)
 
 Value convertCharsToStrings(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     return convertCharsToStrings(x, mr);
 }
 
@@ -211,7 +211,7 @@ Value convertStringsToChars(const Value &x, keel::Allocator *mr)
 
 Value convertStringsToChars(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     return convertStringsToChars(x, mr);
 }
 

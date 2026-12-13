@@ -208,7 +208,7 @@ Value join(const Value &arr, const Value &delim, keel::Allocator *mr)
 
 Value join(const Value &arr, const Value &delim, const Value &dim, keel::Allocator *mr)
 {
-    (void)dim;
+    keel::unused(dim);
     return join(arr, delim.isUnset() ? Value::Empty : delim, mr);
 }
 
@@ -333,7 +333,7 @@ Value split(const Value &s, const Value &delim, keel::Allocator *mr)
 
 Value split(const Value &s, const Value &delim, const Value &dim, keel::Allocator *mr)
 {
-    (void)dim;
+    keel::unused(dim);
     if (delim.isUnset()) {
         Value sp = Value::fromString(" ", mr);
         return split(s, sp, mr);

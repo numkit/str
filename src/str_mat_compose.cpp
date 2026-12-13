@@ -231,7 +231,7 @@ Value compose(const Value &fmt, const Value &x, keel::Allocator *mr)
 
 Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     return compose(fmt, x, mr);
 }
 
