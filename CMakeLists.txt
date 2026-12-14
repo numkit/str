@@ -83,7 +83,9 @@ endif()
 
 add_library(numkit_str STATIC
     src/str_cmp_pred.cpp
+    src/str_classify.cpp
     src/str_join_split.cpp
+    src/str_split_join.cpp
     src/str_edit.cpp
     src/str_search_replace.cpp
     src/str_between.cpp
@@ -92,6 +94,7 @@ add_library(numkit_str STATIC
     src/str_conv.cpp
     src/str_base_hex.cpp
     src/str_regex.cpp
+    src/str_regex_replace.cpp
     src/module.cpp
 )
 add_library(numkit::str ALIAS numkit_str)

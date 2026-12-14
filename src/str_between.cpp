@@ -8,6 +8,7 @@
 #include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
+#include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/string.h>
@@ -25,7 +26,7 @@ struct PosRange {
     bool found;
 };
 
-PosRange resolvePos(keel::StringRef s, const Value &p)
+PosRange resolvePos(keel::StringRef s, const Value &p, bool allowZero = false, bool allowEndPlusOne = false)
 {
     if (p.isText()) {
         const keel::StringRef pat = p.asStringRef();
@@ -38,16 +39,26 @@ PosRange resolvePos(keel::StringRef s, const Value &p)
         }
         return {pos, pos + pat.size(), true};
     }
-    const auto p1 = keel::as<keel::i64>(p.toScalar());
-    if (p1 < 1 || keel::as<keel::usize>(p1) > s.size()) {
-        return {0u, 0u, false};
+    const keel::f64 dv = p.toScalar();
+    if (!keel::is_finite(dv) || dv != keel::trunc(dv)) {
+        throw Error("Position index must be a positive integer", 0, 0, "str", "", "numkit:str:badIndex");
+    }
+    const auto p1 = keel::as<keel::i64>(dv);
+    const keel::i64 minP = allowZero ? 0 : 1;
+    const keel::i64 maxP = keel::as<keel::i64>(s.size()) + (allowEndPlusOne ? 1 : 0);
+    if (p1 < minP || p1 > maxP) {
+        throw Error("Position index exceeds text length", 0, 0, "str", "", "numkit:str:indexOutOfBounds");
+    }
+    if (p1 == 0) {
+        return {0u, 0u, true};
     }
     return {keel::as<keel::usize>(p1 - 1), keel::as<keel::usize>(p1), true};
 }
 
 Value strLikeOf(const Value &s, keel::StringRef out, keel::Allocator *mr)
 {
-    return s.isString() ? Value::stringScalar(out, mr) : Value::fromString(out, mr);
+    if (s.isString()) return Value::stringScalar(out, mr);
+    return out.empty() ? Value::matrix(0u, 0u, ValueType::CHAR, mr) : Value::fromString(out, mr);
 }
 
 struct BetweenMatch {
@@ -63,6 +74,21 @@ keel::Array<BetweenMatch> findAllBetweenPairs(keel::StringRef ss,
                                               keel::Allocator *alloc)
 {
     keel::Array<BetweenMatch> matches(alloc);
+    if (!start.isText() && !end.isText()) {
+        const auto s1 = keel::as<keel::i64>(start.toScalar());
+        const auto e1 = keel::as<keel::i64>(end.toScalar());
+        if (s1 < 1 || e1 < 1 || s1 > keel::as<keel::i64>(ss.size()) || e1 > keel::as<keel::i64>(ss.size())) {
+            throw Error("Between numeric bounds out of range", 0, 0, "extractBetween", "", "numkit:between:oob");
+        }
+        if (s1 > e1) {
+            throw Error("Start position must be less than or equal to end position",
+                        0, 0, "extractBetween", "", "numkit:between:startGtEnd");
+        }
+        const keel::usize s0 = keel::as<keel::usize>(s1 - 1);
+        const keel::usize e0 = keel::as<keel::usize>(e1);
+        matches.push_back({s0, s0 + 1u, e0 - 1u, e0});
+        return matches;
+    }
     if (!start.isText() || !end.isText()) {
         const auto rs = resolvePos(ss, start);
         if (!rs.found) {
@@ -126,7 +152,7 @@ bool parseBetweenBoundaries(keel::ArrayRef<Value> opts, keel::usize baseArity, c
 Value extractAfter(const Value &s, const Value &p, keel::Allocator *mr)
 {
     auto op = [&](keel::StringRef ss) -> keel::String {
-        const auto r = resolvePos(ss, p);
+        const auto r = resolvePos(ss, p, false, false);
         return r.found ? keel::String::from(ss.substr(r.end, ss.size() - r.end)) : keel::String();
     };
     return detail::mapStringPreserveClass(s, op, mr);
@@ -135,7 +161,7 @@ Value extractAfter(const Value &s, const Value &p, keel::Allocator *mr)
 Value extractBefore(const Value &s, const Value &p, keel::Allocator *mr)
 {
     auto op = [&](keel::StringRef ss) -> keel::String {
-        const auto r = resolvePos(ss, p);
+        const auto r = resolvePos(ss, p, false, false);
         return r.found ? keel::String::from(ss.substr(0u, r.begin)) : keel::String();
     };
     return detail::mapStringPreserveClass(s, op, mr);
@@ -146,6 +172,24 @@ Value extractBetween(const Value &s, const Value &start, const Value &end, bool 
     const keel::StringRef ss = s.asStringRef();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto matches = findAllBetweenPairs(ss, start, end, scratch.allocator());
+    if (s.isString()) {
+        if (matches.empty())
+            return Value::stringArray(0u, 0u, mr);
+        if (matches.size() == 1u) {
+            const auto &m = matches[0];
+            const keel::usize beg = inclusive ? m.openBegin : m.openEnd;
+            const keel::usize endIdx = inclusive ? m.closeEnd : m.closeBegin;
+            return Value::stringScalar(ss.substr(beg, endIdx - beg), mr);
+        }
+        auto sa = Value::stringArray(matches.size(), 1u, mr);
+        for (keel::usize i = 0u; i < matches.size(); ++i) {
+            const auto &m = matches[i];
+            const keel::usize beg = inclusive ? m.openBegin : m.openEnd;
+            const keel::usize endIdx = inclusive ? m.closeEnd : m.closeBegin;
+            sa.stringElemSet(i, ss.substr(beg, endIdx - beg));
+        }
+        return sa;
+    }
     auto c = Value::cell(matches.size(), 1u, mr);
     for (keel::usize i = 0u; i < matches.size(); ++i) {
         const auto &m = matches[i];
@@ -158,23 +202,44 @@ Value extractBetween(const Value &s, const Value &start, const Value &end, bool 
 
 Value extractBetween(const Value &s, const Value &start, const Value &end, keel::Allocator *mr)
 {
-    return extractBetween(s, start, end, false, mr);
+    const bool numDefaultInc = !start.isText() && !end.isText();
+    return extractBetween(s, start, end, numDefaultInc, mr);
 }
 
 Value extractBetween(const Value &s, const Value &start, const Value &end,
                      keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    return extractBetween(s, start, end, parseBetweenBoundaries(opts, 3u, "extractBetween"), mr);
+    const bool inc = opts.empty()
+        ? (!start.isText() && !end.isText())
+        : parseBetweenBoundaries(opts, 3u, "extractBetween");
+    return extractBetween(s, start, end, inc, mr);
 }
 
 Value insertAfter(const Value &s, const Value &p, const Value &newText, keel::Allocator *mr)
 {
     const keel::StringRef nt = newText.asStringRef();
     auto op = [&](keel::StringRef ss) -> keel::String {
-        const auto r = resolvePos(ss, p);
-        if (!r.found) {
-            return keel::String::from(ss);
+        if (p.isText()) {
+            const keel::StringRef pat = p.asStringRef();
+            if (pat.empty()) return keel::String::from(ss);
+            keel::String out;
+            out.reserve(ss.size());
+            keel::usize pos = 0u;
+            while (pos <= ss.size()) {
+                const keel::usize rel = ss.substr(pos).find(pat);
+                if (rel == keel::kInvalidIndex) {
+                    out.append(ss.substr(pos));
+                    break;
+                }
+                const keel::usize endPos = pos + rel + pat.size();
+                out.append(ss.substr(pos, rel + pat.size()));
+                out.append(nt);
+                pos = endPos;
+            }
+            return out;
         }
+        const auto r = resolvePos(ss, p, true, false);
+        if (!r.found) return keel::String::from(ss);
         keel::String out;
         out.reserve(ss.size() + nt.size());
         out.append(ss.substr(0u, r.end));
@@ -189,10 +254,27 @@ Value insertBefore(const Value &s, const Value &p, const Value &newText, keel::A
 {
     const keel::StringRef nt = newText.asStringRef();
     auto op = [&](keel::StringRef ss) -> keel::String {
-        const auto r = resolvePos(ss, p);
-        if (!r.found) {
-            return keel::String::from(ss);
+        if (p.isText()) {
+            const keel::StringRef pat = p.asStringRef();
+            if (pat.empty()) return keel::String::from(ss);
+            keel::String out;
+            out.reserve(ss.size());
+            keel::usize pos = 0u;
+            while (pos <= ss.size()) {
+                const keel::usize rel = ss.substr(pos).find(pat);
+                if (rel == keel::kInvalidIndex) {
+                    out.append(ss.substr(pos));
+                    break;
+                }
+                out.append(ss.substr(pos, rel));
+                out.append(nt);
+                out.append(pat);
+                pos += rel + pat.size();
+            }
+            return out;
         }
+        const auto r = resolvePos(ss, p, false, true);
+        if (!r.found) return keel::String::from(ss);
         keel::String out;
         out.reserve(ss.size() + nt.size());
         out.append(ss.substr(0u, r.begin));
@@ -226,13 +308,16 @@ Value eraseBetween(const Value &s, const Value &start, const Value &end, bool in
 
 Value eraseBetween(const Value &s, const Value &start, const Value &end, keel::Allocator *mr)
 {
-    return eraseBetween(s, start, end, false, mr);
+    return eraseBetween(s, start, end, !start.isText() && !end.isText(), mr);
 }
 
 Value eraseBetween(const Value &s, const Value &start, const Value &end,
                    keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    return eraseBetween(s, start, end, parseBetweenBoundaries(opts, 3u, "eraseBetween"), mr);
+    const bool inc = opts.empty()
+        ? (!start.isText() && !end.isText())
+        : parseBetweenBoundaries(opts, 3u, "eraseBetween");
+    return eraseBetween(s, start, end, inc, mr);
 }
 
 Value replaceBetween(const Value &s, const Value &start, const Value &end,
@@ -262,13 +347,16 @@ Value replaceBetween(const Value &s, const Value &start, const Value &end,
 Value replaceBetween(const Value &s, const Value &start, const Value &end,
                      const Value &newText, keel::Allocator *mr)
 {
-    return replaceBetween(s, start, end, newText, false, mr);
+    return replaceBetween(s, start, end, newText, !start.isText() && !end.isText(), mr);
 }
 
 Value replaceBetween(const Value &s, const Value &start, const Value &end,
                      const Value &newText, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    return replaceBetween(s, start, end, newText, parseBetweenBoundaries(opts, 4u, "replaceBetween"), mr);
+    const bool inc = opts.empty()
+        ? (!start.isText() && !end.isText())
+        : parseBetweenBoundaries(opts, 4u, "replaceBetween");
+    return replaceBetween(s, start, end, newText, inc, mr);
 }
 
 } // namespace numkit::str

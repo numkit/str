@@ -10,7 +10,9 @@
 #include <numkit/str.hpp>
 #include <numkit/sys/bind.hpp>
 #include <numkit/sys/plugin.hpp>
+#include <numkit/value/object.hpp>
 #include <numkit/value/datatypes.hpp>
+#include <numkit/value/dims_args.hpp>
 #include <numkit/value/text_format.hpp>
 
 namespace numkit::str {
@@ -41,15 +43,16 @@ using MakeValidNameFn = void (*)(const Value &, keel::ArrayRef<Value>,
                                  keel::MutArrayRef<Value>, keel::Allocator *);
 
 static constexpr BuiltinEntry kStrEntries[] = {
-    entry<"sprintf", &::numkit::sprintfCall, 1u>(),
+    entryMultiOpts<"sprintf", 1u, 0u, 2u, &::numkit::sprintfCallMulti>(),
     entry<"sscanf", &rt_sscanf, 2u, 4u>(),
-    entry<"convertContainedStringsToChars", &convertContainedStringsToChars>(),
+    entryMultiOpts<"convertContainedStringsToChars", 1u, 64u,
+        static_cast<void (*)(const Value &, keel::ArrayRef<Value>, keel::MutArrayRef<Value>, keel::Allocator *)>(&convertContainedStringsToChars)>(),
     entryN<"num2str", 1u, 2u, &num2str>(),
     entry<"int2str", &int2str>(),
     entryOpts<"validatestring", 2u, 2u, &validatestring>(),
     entry<"str2double", &str2double>(),
     entryOpts<"string", 0u, 0u, &::numkit::string>(),
-    entryOpts<"char", 1u, 1u, &::numkit::charArray>(),
+    entryOpts<"char", 0u, 1u, &::numkit::charArray>(),
     entry<"strcmp", &strcmp>(),
     entry<"strcmpi", &strcmpi>(),
     entry<"strmatch", &strmatch, 2u>(),
@@ -72,11 +75,11 @@ static constexpr BuiltinEntry kStrEntries[] = {
     entryOpts<"replacebetween", 4u, 4u, &replaceBetween>(),
     entryN<"strncmp", 3u, 3u, &strncmp>(),
     entryN<"strncmpi", 3u, 3u, &strncmpi>(),
-    entry<"strfind", &strfind>(),
+    entryOpts<"strfind", 2u, 2u, static_cast<Value (*)(const Value &, const Value &, keel::ArrayRef<Value>, keel::Allocator *)>(&strfind)>(),
     entryN<"blanks", 1u, 1u, &blanks>(),
     entry<"newline", &newline>(),
     entryOpts<"strings", 0u, 0u, &strings>(),
-    entryOpts<"compose", 2u, 2u, &compose>(),
+    entryOpts<"compose", 1u, 2u, &compose>(),
     entryN<"strjust", 1u, 2u, &strjust>(),
     entry<"extract", &extract>(),
     entryN<"split", 1u, 3u, &split>(),
@@ -90,15 +93,18 @@ static constexpr BuiltinEntry kStrEntries[] = {
     entry<"erase", &erase>(),
     entry<"replace", &replace>(),
     entry<"reverse", &reverse>(),
+    entry<"vectorize", &vectorize>(),
     entry<"splitlines", &splitlines>(),
     entryN<"pad", 1u, 4u, &pad>(),
     entryN<"strip", 1u, 3u, &strip>(),
     entryOpts<"matches", 2u, 2u, &matches>(),
-    entryOpts<"convertCharsToStrings", 1u, 1u, &convertCharsToStrings>(),
-    entryOpts<"convertStringsToChars", 1u, 1u, &convertStringsToChars>(),
+    entryMultiOpts<"convertCharsToStrings", 1u, 64u,
+        static_cast<void (*)(const Value &, keel::ArrayRef<Value>, keel::MutArrayRef<Value>, keel::Allocator *)>(&convertCharsToStrings)>(),
+    entryMultiOpts<"convertStringsToChars", 1u, 64u,
+        static_cast<void (*)(const Value &, keel::ArrayRef<Value>, keel::MutArrayRef<Value>, keel::Allocator *)>(&convertStringsToChars)>(),
     entry<"isstringscalar", &isstringscalar>(),
     entry<"isStringScalar", &isstringscalar>(),
-    entryN<"isstrprop", 2u, 2u, &isstrprop>(),
+    entryOpts<"isstrprop", 2u, 2u, static_cast<Value (*)(const Value &, const Value &, keel::ArrayRef<Value>, keel::Allocator *)>(&isstrprop)>(),
     entry<"isletter", &isletter>(),
     entry<"isspace", &isspace>(),
     entry<"extractAfter", &extractAfter>(),
@@ -155,14 +161,110 @@ static constexpr HelpItem kStrHelp[] = {
     {"regexprep", "regexprep(STR, EXPR, REP)", "Replace regex matches"},
 };
 
+Value emptyChar(keel::ArrayRef<Value> args, keel::Allocator *mr)   { return makeEmptyOfType(ValueType::CHAR, args, mr); }
+Value emptyString(keel::ArrayRef<Value> args, keel::Allocator *mr) { return makeEmptyOfType(ValueType::STRING, args, mr); }
+
+Value makeOnOffState(bool isOn, keel::Allocator *mr)
+{
+    keel::Allocator *a = mr ? mr : keel::default_allocator();
+    auto st = keel::make_arc_in<ObjectState>(a, a);
+    st->props.put(keel::String::from("value", a), Value::logicalScalar(isOn, a));
+    return Value::object("matlab.lang.OnOffSwitchState", keel::move(st), false, mr);
+}
+
+bool readOnOffBool(const Value &v)
+{
+    if (v.isObject() && v.objectClassNameRef() == "matlab.lang.OnOffSwitchState") {
+        const auto *st = v.objectStateConst();
+        if (st) {
+            if (const Value *p = st->props.get("value")) return p->toBool();
+        }
+        return false;
+    }
+    if (v.isLogical()) return v.toBool();
+    if (v.isNumeric()) return v.toScalar() != 0.0;
+    if (v.isText()) {
+        const keel::String s = v.toString();
+        if (s.equals_ignore_ascii_case("on")) return true;
+        if (s.equals_ignore_ascii_case("off")) return false;
+    }
+    throw Error("OnOffSwitchState: input must be 'on', 'off', or logical/numeric",
+                0, 0, "OnOffSwitchState", "", "numkit:OnOffSwitchState:badInput");
+}
+
+Value onOffStateOn(keel::Allocator *mr)  { return makeOnOffState(true, mr); }
+Value onOffStateOff(keel::Allocator *mr) { return makeOnOffState(false, mr); }
+Value onOffStateCtor(keel::ArrayRef<Value> args, keel::Allocator *mr)
+{
+    return makeOnOffState(args.empty() ? false : readOnOffBool(args[0]), mr);
+}
+
+void registerOnOffSwitchState(PluginContext &ctx)
+{
+    BuiltinClass cls;
+    cls.name = keel::String::from("matlab.lang.OnOffSwitchState");
+    cls.construct = [](keel::ArrayRef<Value> args, CallContext &c) -> Value {
+        keel::Allocator *mr = c.engine ? c.engine->allocator() : keel::default_allocator();
+        return onOffStateCtor(args, mr);
+    };
+    cls.methods.put(keel::String::from("logical"),
+        [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> out, CallContext &c) {
+            keel::Allocator *mr = c.engine ? c.engine->allocator() : keel::default_allocator();
+            out[0] = Value::logicalScalar(readOnOffBool(self), mr);
+        });
+    cls.methods.put(keel::String::from("char"),
+        [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> out, CallContext &c) {
+            keel::Allocator *mr = c.engine ? c.engine->allocator() : keel::default_allocator();
+            out[0] = Value::fromString(readOnOffBool(self) ? "on" : "off", mr);
+        });
+    cls.methods.put(keel::String::from("string"),
+        [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> out, CallContext &c) {
+            keel::Allocator *mr = c.engine ? c.engine->allocator() : keel::default_allocator();
+            out[0] = Value::stringScalar(readOnOffBool(self) ? "on" : "off", mr);
+        });
+    auto eqImpl = [](Value &self, keel::ArrayRef<Value> args, keel::usize,
+                     keel::MutArrayRef<Value> out, CallContext &c, bool neg) {
+        keel::Allocator *mr = c.engine ? c.engine->allocator() : keel::default_allocator();
+        const bool same = !args.empty() && (readOnOffBool(self) == readOnOffBool(args[0]));
+        out[0] = Value::logicalScalar(neg ? !same : same, mr);
+    };
+    cls.ops.put(keel::String::from("eq"),
+        [eqImpl](Value &self, keel::ArrayRef<Value> args, keel::usize n, keel::MutArrayRef<Value> out, CallContext &c) {
+            eqImpl(self, args, n, out, c, false);
+        });
+    cls.ops.put(keel::String::from("ne"),
+        [eqImpl](Value &self, keel::ArrayRef<Value> args, keel::usize n, keel::MutArrayRef<Value> out, CallContext &c) {
+            eqImpl(self, args, n, out, c, true);
+        });
+    cls.propGet = [](const Value &, keel::StringRef prop, Value &out, CallContext &c) -> bool {
+        keel::Allocator *mr = c.engine ? c.engine->allocator() : keel::default_allocator();
+        if (prop == "on")  { out = makeOnOffState(true, mr);  return true; }
+        if (prop == "off") { out = makeOnOffState(false, mr); return true; }
+        return false;
+    };
+    ctx.registerClass(keel::move(cls));
+}
+
+constexpr BuiltinEntry kCharNsEntries[]   = { entryOpts<"empty", 0u, 0u, &emptyChar>() };
+constexpr BuiltinEntry kStringNsEntries[] = { entryOpts<"empty", 0u, 0u, &emptyString>() };
+constexpr BuiltinEntry kOnOffNsEntries[]  = { entry<"on", &onOffStateOn>(), entry<"off", &onOffStateOff>() };
+constexpr BuiltinEntry kLangOnOffEntries[] = {
+    sys::entryMultiOpts<"makeValidName", 1u, 2u, static_cast<MakeValidNameFn>(&makeValidName)>(),
+    entryOpts<"OnOffSwitchState", 0u, 0u, &onOffStateCtor>(),
+};
+
 } // namespace
 
 void install(PluginContext &ctx)
 {
     ctx.registerFunctions("str", keel::ArrayRef<BuiltinEntry>(kStrEntries));
     ctx.registerFunctions("", keel::ArrayRef<BuiltinEntry>(kStrEntries));
+    ctx.registerFunctions("char", keel::ArrayRef<BuiltinEntry>(kCharNsEntries));
+    ctx.registerFunctions("string", keel::ArrayRef<BuiltinEntry>(kStringNsEntries));
     ctx.registerFunctions("lang", keel::ArrayRef<BuiltinEntry>(kLangStrEntries));
-    ctx.registerFunctions("matlab.lang", keel::ArrayRef<BuiltinEntry>(kLangStrEntries));
+    ctx.registerFunctions("matlab.lang", keel::ArrayRef<BuiltinEntry>(kLangOnOffEntries));
+    ctx.registerFunctions("matlab.lang.OnOffSwitchState", keel::ArrayRef<BuiltinEntry>(kOnOffNsEntries));
+    registerOnOffSwitchState(ctx);
     ctx.registerHelpTopic("strfun", "Character and string manipulation.",
                           false, keel::ArrayRef<HelpItem>(kStrHelp));
 }

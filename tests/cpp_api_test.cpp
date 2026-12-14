@@ -74,7 +74,10 @@ TEST(StrCppApiTest, JoinSplitAndConstruction)
     c.cellAt(1u) = Value::fromString("two");
     c.cellAt(2u) = Value::fromString("three");
     EXPECT_EQ(str::strjoin(c, ", ").asStringRef(), "one, two, three");
-    EXPECT_EQ(str::join(c, Value::fromString("|")).asStringRef(), "one|two|three");
+    const Value joined = str::join(c, Value::fromString("|"));
+    EXPECT_TRUE(joined.isCell());
+    EXPECT_EQ(joined.numel(), 1u);
+    EXPECT_EQ(joined.cellAt(0u).asStringRef(), "one|two|three");
 
     const Value delim = Value::fromString(",");
     auto [splitParts, splitMatches] = str::strsplit<2u>(

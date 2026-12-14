@@ -207,6 +207,14 @@ NUMKIT_STR_API void install(PluginContext &ctx);
 /// @return          Logical array marking matching characters.
 [[nodiscard]] NUMKIT_STR_API Value isstrprop(const Value &s, const Value &category, keel::Allocator *mr = nullptr);
 
+/// @overload
+/// @param s         Character/string input or cell array of strings.
+/// @param category  Text scalar naming the character category.
+/// @param opts      Name-Value options (e.g., `'ForceCellOutput'`).
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+/// @return          Logical array or cell array of logical arrays.
+[[nodiscard]] NUMKIT_STR_API Value isstrprop(const Value &s, const Value &category, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+
 /// @brief Test whether \p s is a 1x1 string scalar (`isstringscalar(s)` / `isStringScalar(s)`).
 /// @param s   Input Value to inspect.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
@@ -455,18 +463,18 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return      Padded text preserving container class.
 [[nodiscard]] NUMKIT_STR_API Value pad(const Value &s, const Value &opt1, const Value &opt2 = Value(), const Value &opt3 = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Justify rows of a 2-D char matrix (`strjust(M[, side])`).
-/// @param M     2-D char matrix.
+/// @brief Justify rows of text container (`strjust(M[, side])`).
+/// @param M     2-D char matrix, string array, or cell array of char vectors.
 /// @param side  Alignment (`'left'`, `'center'`, or `'right'`).
 /// @param mr    Memory resource for output allocation (`nullptr` for process default).
-/// @return      Justified char matrix.
+/// @return      Justified text preserving container class.
 [[nodiscard]] NUMKIT_STR_API Value strjust(const Value &M, keel::StringRef side, keel::Allocator *mr = nullptr);
 
 /// @overload
-/// @param M     2-D char matrix.
+/// @param M     2-D char matrix, string array, or cell array of char vectors.
 /// @param side  Optional alignment text (default `'right'`).
 /// @param mr    Memory resource for output allocation (`nullptr` for process default).
-/// @return      Justified char matrix.
+/// @return      Justified text preserving container class.
 [[nodiscard]] NUMKIT_STR_API Value strjust(const Value &M, const Value &side = Value(), keel::Allocator *mr = nullptr);
 
 /// @brief Reverse character order in text (`reverse(str)`).
@@ -502,6 +510,14 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param mr       Memory resource for output allocation (`nullptr` for process default).
 /// @return         Double row vector of indices or cell array of index vectors.
 [[nodiscard]] NUMKIT_STR_API Value strfind(const Value &text, const Value &pattern, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param text     Source text or cell/string array.
+/// @param pattern  Substring pattern to locate.
+/// @param opts     Name-Value options (e.g., `'ForceCellOutput'`).
+/// @param mr       Memory resource for output allocation (`nullptr` for process default).
+/// @return         Double row vector of indices or cell array of index vectors.
+[[nodiscard]] NUMKIT_STR_API Value strfind(const Value &text, const Value &pattern, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
 
 /// @brief Find occurrences of the shorter text inside the longer text (`findstr(s1, s2)`).
 /// @param s1  First text scalar.
@@ -741,6 +757,24 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return      Converted Value.
 [[nodiscard]] NUMKIT_STR_API Value convertCharsToStrings(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
 
+/// @overload
+/// @param x     First input Value.
+/// @param opts  Additional input Values converted into corresponding outputs.
+/// @param outs  Output slice receiving converted Values.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_STR_API void convertCharsToStrings(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @brief Typed multi-output @ref convertCharsToStrings converting \p N inputs to \p N outputs.
+/// @tparam N    Output arity (`N >= 1`).
+/// @param x     First input Value.
+/// @param opts  Additional input Values.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+/// @return      Structured tuple of \p N converted outputs.
+template <keel::usize N> requires (N >= 1u)
+[[nodiscard]] inline ValueOut<N> convertCharsToStrings(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; convertCharsToStrings(x, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
 /// @brief Convert string values to character vectors or cell arrays (`convertStringsToChars(x)`).
 /// @param x   Input Value.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
@@ -754,11 +788,54 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return      Converted Value.
 [[nodiscard]] NUMKIT_STR_API Value convertStringsToChars(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
 
+/// @overload
+/// @param x     First input Value.
+/// @param opts  Additional input Values converted into corresponding outputs.
+/// @param outs  Output slice receiving converted Values.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_STR_API void convertStringsToChars(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @brief Typed multi-output @ref convertStringsToChars converting \p N inputs to \p N outputs.
+/// @tparam N    Output arity (`N >= 1`).
+/// @param x     First input Value.
+/// @param opts  Additional input Values.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+/// @return      Structured tuple of \p N converted outputs.
+template <keel::usize N> requires (N >= 1u)
+[[nodiscard]] inline ValueOut<N> convertStringsToChars(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; convertStringsToChars(x, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
 /// @brief Recursively convert strings inside cells and structs to character vectors (`convertContainedStringsToChars(v)`).
 /// @param v   Input Value (string, cell, scalar struct, or pass-through).
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 /// @return    Converted Value.
 [[nodiscard]] NUMKIT_STR_API Value convertContainedStringsToChars(const Value &v, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param v     Input Value.
+/// @param opts  Additional pass-through arguments (reserved for compatibility).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+/// @return      Converted Value.
+[[nodiscard]] NUMKIT_STR_API Value convertContainedStringsToChars(const Value &v, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param v     First input Value.
+/// @param opts  Additional input Values converted into corresponding outputs.
+/// @param outs  Output slice receiving converted Values.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_STR_API void convertContainedStringsToChars(const Value &v, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @brief Typed multi-output @ref convertContainedStringsToChars converting \p N inputs to \p N outputs.
+/// @tparam N    Output arity (`N >= 1`).
+/// @param v     First input Value.
+/// @param opts  Additional input Values.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+/// @return      Structured tuple of \p N converted outputs.
+template <keel::usize N> requires (N >= 1u)
+[[nodiscard]] inline ValueOut<N> convertContainedStringsToChars(const Value &v, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; convertContainedStringsToChars(v, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
 
 /// @brief Convert text into valid identifiers (`[N, modified] = makeValidName(s[, opts...])`).
 /// @param s     Text scalar, string array, or cell array of text.
@@ -1005,6 +1082,12 @@ NUMKIT_STR_API void regexValidate(keel::StringRef pattern, bool ignoreCase = fal
 /// @param mr          Scratch allocator (`nullptr` for default).
 /// @return            `true` if \p pattern matches anywhere in \p text.
 [[nodiscard]] NUMKIT_STR_API bool regexSearch(keel::StringRef text, keel::StringRef pattern, bool ignoreCase = false, keel::Allocator *mr = nullptr);
+
+/// @brief Vectorize an expression text by inserting elementwise dots (`vectorize(s)`).
+/// @param x   Character vector, string scalar, or numeric code array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+/// @return    Vectorized expression text.
+[[nodiscard]] NUMKIT_STR_API Value vectorize(const Value &x, keel::Allocator *mr = nullptr);
 
 /// @}
 

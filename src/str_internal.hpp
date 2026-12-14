@@ -92,10 +92,14 @@ inline void appendDelims(const Value &delim, keel::Array<keel::String> &delims)
 
 inline void collectMatchPatterns(const Value &pat, keel::Array<keel::String> &out)
 {
-    if (pat.isCell() || (pat.isString() && pat.numel() != 1u)) {
-        const auto &vec = pat.cellDataVec();
-        for (const auto &e : vec) {
-            out.push_back(e.toString(out.allocator()));
+    if (pat.isCell()) {
+        for (keel::usize i = 0u; i < pat.numel(); ++i) {
+            out.push_back(pat.cellAt(i).toString(out.allocator()));
+        }
+    } else if (pat.isString() && pat.numel() != 1u) {
+        for (keel::usize i = 0u; i < pat.numel(); ++i) {
+            if (!pat.stringIsMissing(i))
+                out.push_back(keel::String::from(pat.stringElemRef(i), out.allocator()));
         }
     } else {
         out.push_back(pat.toString(out.allocator()));
@@ -127,7 +131,10 @@ inline Value mapStringPreserveClass(const Value &s, Op op, keel::Allocator *mr)
         Value out = Value::stringArray(r, c, mr);
         const keel::usize n = s.numel();
         for (keel::usize i = 0u; i < n; ++i) {
-            out.stringElemSet(i, op(s.stringElemRef(i)));
+            if (s.stringIsMissing(i))
+                out.stringSetMissing(i);
+            else
+                out.stringElemSet(i, op(s.stringElemRef(i)));
         }
         return out;
     }
@@ -155,6 +162,20 @@ inline Value strfindOne(keel::StringRef ss, keel::StringRef pp, keel::Allocator 
         return Value::Empty;
     }
     return Value::fromIndices0Based(hits.as_ref(), true, mr);
+}
+
+inline Value stringArrayForDims(const Dims &d, keel::Allocator *mr)
+{
+    keel::usize arr[Dims::kMaxRank];
+    for (keel::i32 i = 0; i < d.ndim(); ++i) arr[i] = d.dim(i);
+    return Value::stringArrayND(arr, d.ndim(), mr);
+}
+
+inline Value cellForDims(const Dims &d, keel::Allocator *mr)
+{
+    keel::usize arr[Dims::kMaxRank];
+    for (keel::i32 i = 0; i < d.ndim(); ++i) arr[i] = d.dim(i);
+    return Value::cellND(arr, d.ndim(), mr);
 }
 
 } // namespace numkit::str::detail

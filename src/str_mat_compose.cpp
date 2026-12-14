@@ -158,7 +158,12 @@ Value mat2str(const Value &x, const Value &opt1, const Value &opt2, keel::Alloca
         if (a.isText()) {
             keel::String s = a.toString();
             s.to_ascii_lower_in_place();
-            if (s == "class") withClass = true;
+            if (s == "class") {
+                withClass = true;
+            } else {
+                throw Error(keel::format("mat2str: unrecognized option '{}'", s),
+                            0, 0, "mat2str", "", "numkit:mat2str:badOpt");
+            }
         } else if (!a.isEmpty()) {
             prec = argcheck::expectedInteger(
                 argcheck::expectedReal(a, 2, "precision", "mat2str"), 2, "precision", "mat2str");
@@ -176,63 +181,115 @@ Value mat2str(const Value &x, const Value &opt1, const Value &opt2, keel::Alloca
 
 Value compose(const Value &fmt, const Value &x, keel::Allocator *mr)
 {
-    if (!fmt.isText()) {
-        throw Error("compose: format must be a char or string",
-                    0, 0, "compose", "", "numkit:compose:badFmt");
-    }
-    const keel::StringRef fmtRef = fmt.asStringRef();
-    const bool wantString = fmt.isString();
-    const keel::usize M = keel::max<keel::usize>(1u, ::numkit::countFormatSpecs(fmtRef));
-
-    const auto &dims = x.dims();
-    const keel::usize R = dims.rows();
-    const keel::usize C = dims.cols();
-    const keel::usize outCols = (C == 0u) ? 0u : (C + M - 1u) / M;
-
-    auto buildResult = [&](keel::usize rows, keel::usize cols) -> Value {
-        return wantString ? Value::stringArray(rows, cols, mr) : Value::cell(rows, cols, mr);
-    };
-    auto setElem = [&](Value &v, keel::usize idx, keel::StringRef s) {
-        if (wantString) v.stringElemSet(idx, s);
-        else v.cellAt(idx) = Value::fromString(s, mr);
-    };
-
-    if (R == 0u || C == 0u) return buildResult(R, outCols);
-
-    Value result = buildResult(R, outCols);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xdv =
-        x.isNumeric() ? x.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    auto elemAt = [&](keel::usize idx) -> Value {
-        if (x.isNumeric()) return Value::scalar(xdv[idx], mr);
-        if (x.isLogical()) return Value::logicalScalar(x.logicalData()[idx] != 0u, mr);
-        if (x.isString()) return Value::stringScalar(x.stringElemRef(idx), mr);
-        if (x.isCell()) return x.cellAt(idx);
-        return Value::scalar(0.0, mr);
-    };
-    keel::Array<Value> chunk(scratch.allocator());
-    chunk.reserve(M);
-    for (keel::usize r = 0u; r < R; ++r) {
-        for (keel::usize j = 0u; j < outCols; ++j) {
-            chunk.clear();
-            for (keel::usize k = 0u; k < M; ++k) {
-                const keel::usize col = j * M + k;
-                if (col < C) {
-                    chunk.push_back(elemAt(col * R + r));
-                }
-            }
-            const keel::String s =
-                ::numkit::formatOnce(fmtRef, {chunk.data(), chunk.size()}, 0u, true);
-            setElem(result, j * R + r, s.as_ref());
-        }
-    }
-    return result;
+    return compose(fmt, x, keel::ArrayRef<Value>{}, mr);
 }
 
 Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    keel::unused(opts);
-    return compose(fmt, x, mr);
+    if (!fmt.isText()) {
+        throw Error("compose: format must be a char or string",
+                    0, 0, "compose", "", "numkit:compose:badFmt");
+    }
+    const bool wantString = fmt.isString();
+    if (x.isUnset() && opts.empty()) {
+        const keel::StringRef fmtRef = fmt.asStringRef();
+        const keel::String tr = ::numkit::formatOnce(fmtRef, {}, 0u, true);
+        if (wantString) {
+            return Value::stringScalar(tr.as_ref(), mr);
+        }
+        auto out = Value::cell(1u, 1u, mr);
+        out.cellAt(0u) = tr.empty() ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
+                                    : Value::fromString(tr.as_ref(), mr);
+        return out;
+    }
+
+    const keel::StringRef fmtRef = fmt.asStringRef();
+    const keel::usize M = keel::max<keel::usize>(1u, ::numkit::countFormatSpecs(fmtRef));
+
+    if (opts.empty()) {
+        const auto &dims = x.dims();
+        const keel::usize R = dims.rows();
+        const keel::usize C = dims.cols();
+        const keel::usize outCols = (C == 0u) ? 0u : (C + M - 1u) / M;
+
+        auto buildResult = [&](keel::usize rows, keel::usize cols) -> Value {
+            return wantString ? Value::stringArray(rows, cols, mr) : Value::cell(rows, cols, mr);
+        };
+        auto setElem = [&](Value &v, keel::usize idx, keel::StringRef s) {
+            if (wantString) v.stringElemSet(idx, s);
+            else v.cellAt(idx) = Value::fromString(s, mr);
+        };
+
+        if (R == 0u || C == 0u) return buildResult(R, outCols);
+
+        Value result = buildResult(R, outCols);
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> xdv =
+            x.isNumeric() ? x.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+        auto elemAt = [&](keel::usize idx) -> Value {
+            if (x.isNumeric()) return Value::scalar(xdv[idx], mr);
+            if (x.isLogical()) return Value::logicalScalar(x.logicalData()[idx] != 0u, mr);
+            if (x.isString()) return Value::stringScalar(x.stringElemRef(idx), mr);
+            if (x.isCell()) return x.cellAt(idx);
+            return Value::scalar(0.0, mr);
+        };
+        keel::Array<Value> chunk(scratch.allocator());
+        chunk.reserve(M);
+        for (keel::usize r = 0u; r < R; ++r) {
+            for (keel::usize j = 0u; j < outCols; ++j) {
+                chunk.clear();
+                for (keel::usize k = 0u; k < M; ++k) {
+                    const keel::usize col = j * M + k;
+                    if (col < C) {
+                        chunk.push_back(elemAt(col * R + r));
+                    }
+                }
+                const keel::String s =
+                    ::numkit::formatOnce(fmtRef, {chunk.data(), chunk.size()}, 0u, true);
+                setElem(result, j * R + r, s.as_ref());
+            }
+        }
+        return result;
+    }
+
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<const Value *> argPtrs(scratch.allocator());
+    argPtrs.reserve(1u + opts.size());
+    argPtrs.push_back(&x);
+    for (const auto &o : opts) argPtrs.push_back(&o);
+
+    keel::usize R = 1u;
+    for (const Value *vp : argPtrs) {
+        if (!vp->isScalar() && vp->dims().rows() > 1u)
+            R = keel::max<keel::usize>(R, vp->dims().rows());
+    }
+    Value result = wantString ? Value::stringArray(R, 1u, mr) : Value::cell(R, 1u, mr);
+    keel::Array<Value> rowVals(scratch.allocator());
+    rowVals.reserve(argPtrs.size());
+    for (keel::usize r = 0u; r < R; ++r) {
+        rowVals.clear();
+        for (const Value *vp : argPtrs) {
+            const Value &v = *vp;
+            const keel::usize idx = (v.numel() <= 1u) ? 0u : (r % v.numel());
+            if (v.isString()) {
+                rowVals.push_back(Value::stringScalar(v.stringElemRef(idx), mr));
+            } else if (v.isChar()) {
+                rowVals.push_back(v);
+            } else if (v.isCell()) {
+                rowVals.push_back(v.cellAt(idx));
+            } else if (v.isNumeric() || v.isLogical()) {
+                const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
+                rowVals.push_back(Value::scalar(dv[idx], mr));
+            } else {
+                rowVals.push_back(v);
+            }
+        }
+        const keel::String s =
+            ::numkit::formatOnce(fmtRef, {rowVals.data(), rowVals.size()}, 0u, true);
+        if (wantString) result.stringElemSet(r, s.as_ref());
+        else result.cellAt(r) = Value::fromString(s.as_ref(), mr);
+    }
+    return result;
 }
 
 } // namespace numkit::str

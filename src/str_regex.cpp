@@ -1,9 +1,9 @@
 // src/str_regex.cpp
 //
-// Regular expression matching, splitting, replacement, and pattern translation
-// backed by keel::regex::Regex.
+// Regular expression matching, splitting, and search backed by keel::regex::Regex.
 
 #include "str_internal.hpp"
+#include "str_regex_internal.hpp"
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -22,27 +22,21 @@ namespace numkit::str {
 
 namespace {
 
-keel::regex::Regex compileRegex(keel::StringRef pat, bool ignoreCase, keel::Allocator *alloc)
+Value rowTextOfRefs(const keel::StringRef *v, keel::usize n, bool asString, keel::Allocator *mr)
 {
-    keel::regex::RegexOptions opts;
-    opts.ignore_case = ignoreCase;
-    auto res = keel::regex::Regex::compile(pat, opts, alloc);
-    if (res.is_err()) {
-        throw Error(keel::format("regex: invalid pattern — {}",
-                                 keel::regex::error_message(res.error().code)),
-                    0, 0, "regexp", "", "numkit:regexp:badPattern");
+    if (asString) {
+        if (n == 0u)
+            return Value::stringArray(0u, 0u, mr);
+        auto out = Value::stringArray(1u, n, mr);
+        for (keel::usize i = 0u; i < n; ++i)
+            out.stringElemSet(i, v[i]);
+        return out;
     }
-    return keel::move(res.value());
-}
-
-Value rowCellOfStrings(const keel::StringRef *v, keel::usize n, keel::Allocator *mr)
-{
+    if (n == 0u)
+        return Value::cell(0u, 0u, mr);
     auto out = Value::cell(1u, n, mr);
-    for (keel::usize i = 0u; i < n; ++i) {
-        out.cellAt(i) = v[i].empty()
-            ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
-            : Value::fromString(v[i], mr);
-    }
+    for (keel::usize i = 0u; i < n; ++i)
+        out.cellAt(i) = detail::charOrEmpty0(v[i], mr);
     return out;
 }
 
@@ -50,9 +44,8 @@ keel::StringRef captureSpanRef(keel::StringRef text,
                                keel::ArrayRef<keel::regex::CaptureSpan> caps,
                                keel::usize groupIdx)
 {
-    if (groupIdx >= caps.size() || !caps[groupIdx].matched) {
+    if (groupIdx >= caps.size() || !caps[groupIdx].matched)
         return keel::StringRef("", 0u);
-    }
     const auto &sp = caps[groupIdx];
     return text.substr(sp.start, sp.length());
 }
@@ -75,94 +68,16 @@ Value buildTokenExtentsMatrix(const keel::regex::RegexMatch &m, keel::Allocator 
     return te;
 }
 
-keel::String regexrepOne(keel::StringRef text, keel::StringRef pat,
-                         keel::StringRef rep, bool ignoreCase, bool once,
-                         keel::Allocator *alloc)
+Value regexpScalarAll(keel::StringRef text,
+                      bool asString,
+                      const keel::regex::Regex &re,
+                      keel::StringRef option,
+                      keel::Allocator *salloc,
+                      keel::Allocator *mr)
 {
-    const keel::regex::Regex re = compileRegex(pat, ignoreCase, alloc);
-    return re.replace(text, rep, once, alloc);
-}
-
-keel::String regexrepSeq(keel::StringRef text0,
-                         keel::ArrayRef<keel::String> pats,
-                         keel::ArrayRef<keel::String> reps,
-                         bool ignoreCase, bool once,
-                         keel::Allocator *alloc)
-{
-    keel::String text = keel::String::from(text0, alloc);
-    for (keel::usize i = 0u; i < pats.size(); ++i) {
-        const keel::StringRef rep = (reps.size() == 1u) ? reps[0].as_ref() : reps[i].as_ref();
-        text = regexrepOne(text.as_ref(), pats[i].as_ref(), rep, ignoreCase, once, alloc);
-    }
-    return text;
-}
-
-void regexpDispatch(const Value &s, const Value &pat, keel::ArrayRef<Value> opts,
-                    keel::MutArrayRef<Value> outs, bool ignoreCase, const char *fn,
-                    keel::Allocator *mr)
-{
-    keel::SmallArray<keel::StringRef, 8> outOpts;
-    bool once = false;
-    keel::for_each(opts, [&](const Value &arg) {
-        if (!arg.isText()) {
-            throw Error(keel::format("{}: option must be a string", fn),
-                        0, 0, fn, "", keel::format("numkit:{}:badOption", fn));
-        }
-        const keel::StringRef o = arg.asStringRef();
-        if (o.equals_ignore_ascii_case("once")) {
-            once = true;
-            return;
-        }
-        outOpts.push_back(o);
-    });
-    if (!outOpts.empty()) {
-        if (outs.size() > outOpts.size()) {
-            throw Error("Too many output arguments.", 0, 0, fn, "", keel::format("numkit:{}:nargout", fn));
-        }
-        const keel::usize k = outs.empty() ? 1u : keel::min<keel::usize>(outs.size(), outOpts.size());
-        for (keel::usize i = 0u; i < k; ++i) {
-            if (!outs.empty()) {
-                outs[i] = once ? regexpFindOnce(s, pat, outOpts[i], ignoreCase, mr)
-                               : regexpFind(s, pat, outOpts[i], ignoreCase, mr);
-            }
-        }
-        return;
-    }
-    static constexpr const char *kOrder[] = {
-        "start", "end", "tokenExtents", "match", "tokens", "names", "split"
-    };
-    if (outs.size() > 7u) {
-        throw Error("Too many output arguments.", 0, 0, fn, "", keel::format("numkit:{}:nargout", fn));
-    }
-    const keel::usize k = outs.empty() ? 1u : keel::min<keel::usize>(outs.size(), 7u);
-    for (keel::usize i = 0u; i < k; ++i) {
-        if (!outs.empty()) {
-            outs[i] = once ? regexpFindOnce(s, pat, kOrder[i], ignoreCase, mr)
-                           : regexpFind(s, pat, kOrder[i], ignoreCase, mr);
-        }
-    }
-}
-
-} // namespace
-
-Value regexpFind(const Value &s, const Value &pat, keel::StringRef option,
-                 bool ignoreCase, keel::Allocator *mr)
-{
-    if (!s.isText() || !pat.isText()) {
-        throw Error("regexp: s and pat must be strings",
-                    0, 0, "regexp", "", "numkit:regexp:badArg");
-    }
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Allocator *salloc = scratch.allocator();
-
-    const keel::String textOwned = s.toString(salloc);
-    const keel::StringRef text = textOwned.as_ref();
-    const keel::String patOwned = pat.toString(salloc);
-    const keel::regex::Regex re = compileRegex(patOwned.as_ref(), ignoreCase, salloc);
-
     if (option.equals_ignore_ascii_case("split")) {
         const keel::Array<keel::StringRef> parts = re.split(text, false, salloc);
-        return rowCellOfStrings(parts.data(), parts.size(), mr);
+        return rowTextOfRefs(parts.data(), parts.size(), asString, mr);
     }
 
     const keel::Array<keel::regex::RegexMatch> matches = re.find_all(text, salloc);
@@ -181,7 +96,7 @@ Value regexpFind(const Value &s, const Value &pat, keel::StringRef option,
             const auto caps = matches[0].captures.as_ref();
             keel::for_each(named, [&](const keel::regex::NamedGroup &nm) {
                 out.setFieldAll(nm.name.as_ref(),
-                                Value::fromString(captureSpanRef(text, caps, nm.group_index), mr));
+                                detail::textScalarOut(captureSpanRef(text, caps, nm.group_index), asString, mr));
             });
             return out;
         }
@@ -190,7 +105,7 @@ Value regexpFind(const Value &s, const Value &pat, keel::StringRef option,
             const auto caps = matches[i].captures.as_ref();
             keel::for_each(named, [&](const keel::regex::NamedGroup &nm) {
                 out.setField(i, nm.name.as_ref(),
-                             Value::fromString(captureSpanRef(text, caps, nm.group_index), mr));
+                             detail::textScalarOut(captureSpanRef(text, caps, nm.group_index), asString, mr));
             });
         }
         return out;
@@ -202,24 +117,34 @@ Value regexpFind(const Value &s, const Value &pat, keel::StringRef option,
         keel::for_each(matches, [&](const keel::regex::RegexMatch &m) {
             items.push_back(text.substr(m.full.start, m.full.length()));
         });
-        return rowCellOfStrings(items.data(), items.size(), mr);
+        return rowTextOfRefs(items.data(), items.size(), asString, mr);
     }
 
     if (option.equals_ignore_ascii_case("tokens")) {
+        if (matches.empty())
+            return Value::cell(0u, 0u, mr);
         auto out = Value::cell(1u, matches.size(), mr);
         for (keel::usize i = 0u; i < matches.size(); ++i) {
             const auto caps = matches[i].captures.as_ref();
             const keel::usize ngrp = (caps.size() > 1u) ? (caps.size() - 1u) : 0u;
-            auto inner = Value::cell(1u, ngrp, mr);
-            for (keel::usize g = 0u; g < ngrp; ++g) {
-                inner.cellAt(g) = Value::fromString(captureSpanRef(text, caps, g + 1u), mr);
+            if (asString) {
+                auto inner = Value::stringArray(1u, ngrp, mr);
+                for (keel::usize g = 0u; g < ngrp; ++g)
+                    inner.stringElemSet(g, captureSpanRef(text, caps, g + 1u));
+                out.cellAt(i) = keel::move(inner);
+            } else {
+                auto inner = Value::cell(1u, ngrp, mr);
+                for (keel::usize g = 0u; g < ngrp; ++g)
+                    inner.cellAt(g) = detail::charOrEmpty0(captureSpanRef(text, caps, g + 1u), mr);
+                out.cellAt(i) = keel::move(inner);
             }
-            out.cellAt(i) = keel::move(inner);
         }
         return out;
     }
 
     if (option.equals_ignore_ascii_case("end")) {
+        if (matches.empty())
+            return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
         keel::Array<keel::f64> idx(salloc);
         idx.reserve(matches.size());
         keel::for_each(matches, [&](const keel::regex::RegexMatch &m) {
@@ -229,19 +154,16 @@ Value regexpFind(const Value &s, const Value &pat, keel::StringRef option,
     }
 
     if (option.equals_ignore_ascii_case("tokenextents")) {
+        if (matches.empty())
+            return Value::cell(0u, 0u, mr);
         auto out = Value::cell(1u, matches.size(), mr);
-        for (keel::usize i = 0u; i < matches.size(); ++i) {
+        for (keel::usize i = 0u; i < matches.size(); ++i)
             out.cellAt(i) = buildTokenExtentsMatrix(matches[i], mr);
-        }
         return out;
     }
 
-    if (!option.empty() && !option.equals_ignore_ascii_case("start")) {
-        throw Error(keel::format("regexp: unknown option '{}' (supported: 'start' / 'end' / 'tokenExtents' / "
-                                 "'match' / 'tokens' / 'names' / 'split')", option),
-                    0, 0, "regexp", "", "numkit:regexp:badOption");
-    }
-
+    if (matches.empty())
+        return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
     keel::Array<keel::f64> idx(salloc);
     idx.reserve(matches.size());
     keel::for_each(matches, [&](const keel::regex::RegexMatch &m) {
@@ -250,43 +172,46 @@ Value regexpFind(const Value &s, const Value &pat, keel::StringRef option,
     return Value::fromRow(idx.as_ref(), mr);
 }
 
-Value regexpFindOnce(const Value &s, const Value &pat, keel::StringRef option,
-                     bool ignoreCase, keel::Allocator *mr)
+Value regexpScalarOnce(keel::StringRef text,
+                       bool asString,
+                       const keel::regex::Regex &re,
+                       keel::StringRef option,
+                       keel::Allocator *salloc,
+                       keel::Allocator *mr)
 {
-    if (!s.isText() || !pat.isText()) {
-        throw Error("regexp: s and pat must be strings",
-                    0, 0, "regexp", "", "numkit:regexp:badArg");
-    }
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Allocator *salloc = scratch.allocator();
-
-    const keel::String textOwned = s.toString(salloc);
-    const keel::StringRef text = textOwned.as_ref();
-    const keel::String patOwned = pat.toString(salloc);
-    const keel::regex::Regex re = compileRegex(patOwned.as_ref(), ignoreCase, salloc);
-
     if (option.equals_ignore_ascii_case("split")) {
         const keel::Array<keel::StringRef> parts = re.split(text, true, salloc);
-        return rowCellOfStrings(parts.data(), parts.size(), mr);
+        return rowTextOfRefs(parts.data(), parts.size(), asString, mr);
     }
 
     const keel::Optional<keel::regex::RegexMatch> matchOpt = re.find(text, 0u, salloc);
     const bool has = matchOpt.has_value();
 
     if (option.equals_ignore_ascii_case("match")) {
-        return Value::fromString(
+        if (!has && asString) {
+            Value m = Value::stringScalar("", mr);
+            m.stringSetMissing(0u);
+            return m;
+        }
+        return detail::textScalarOut(
             has ? text.substr(matchOpt->full.start, matchOpt->full.length()) : keel::StringRef("", 0u),
-            mr);
+            asString, mr);
     }
 
     if (option.equals_ignore_ascii_case("tokens")) {
-        if (!has) return Value::cell(0u, 0u, mr);
+        if (!has)
+            return asString ? Value::stringArray(0u, 0u, mr) : Value::cell(0u, 0u, mr);
         const auto caps = matchOpt->captures.as_ref();
         const keel::usize ngrp = (caps.size() > 1u) ? (caps.size() - 1u) : 0u;
-        auto out = Value::cell(1u, ngrp, mr);
-        for (keel::usize g = 0u; g < ngrp; ++g) {
-            out.cellAt(g) = Value::fromString(captureSpanRef(text, caps, g + 1u), mr);
+        if (asString) {
+            auto out = Value::stringArray(1u, ngrp, mr);
+            for (keel::usize g = 0u; g < ngrp; ++g)
+                out.stringElemSet(g, captureSpanRef(text, caps, g + 1u));
+            return out;
         }
+        auto out = Value::cell(1u, ngrp, mr);
+        for (keel::usize g = 0u; g < ngrp; ++g)
+            out.cellAt(g) = detail::charOrEmpty0(captureSpanRef(text, caps, g + 1u), mr);
         return out;
     }
 
@@ -303,7 +228,7 @@ Value regexpFindOnce(const Value &s, const Value &pat, keel::StringRef option,
         const auto caps = matchOpt->captures.as_ref();
         keel::for_each(named, [&](const keel::regex::NamedGroup &nm) {
             out.setFieldAll(nm.name.as_ref(),
-                            Value::fromString(captureSpanRef(text, caps, nm.group_index), mr));
+                            detail::textScalarOut(captureSpanRef(text, caps, nm.group_index), asString, mr));
         });
         return out;
     }
@@ -318,14 +243,155 @@ Value regexpFindOnce(const Value &s, const Value &pat, keel::StringRef option,
         return Value::scalar(keel::as<keel::f64>(matchOpt->full.end), mr);
     }
 
-    if (!option.empty() && !option.equals_ignore_ascii_case("start")) {
-        throw Error(keel::format("regexp: unknown option '{}' (supported: 'start' / 'end' / 'tokenExtents' / "
-                                 "'match' / 'tokens' / 'names' / 'split')", option),
-                    0, 0, "regexp", "", "numkit:regexp:badOption");
-    }
-
     if (!has) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
     return Value::scalar(keel::as<keel::f64>(matchOpt->full.start + 1u), mr);
+}
+
+bool isContainerArg(const Value &v) noexcept
+{
+    return v.isCell() || (v.isString() && v.numel() != 1u);
+}
+
+keel::StringRef extractElemText(const Value &v, keel::usize idx, bool &isStrElem,
+                                keel::String &tmpBuf, const char *fn, keel::Allocator *salloc)
+{
+    if (v.isCell()) {
+        const Value &el = v.cellAt(idx);
+        if (!el.isText())
+            throw Error(keel::format("{}: s and pat must be strings", fn), 0, 0, fn, "", keel::format("numkit:{}:badArg", fn));
+        isStrElem = el.isString();
+        tmpBuf = el.toString(salloc);
+        return tmpBuf.as_ref();
+    }
+    if (v.isString()) {
+        isStrElem = true;
+        if (v.stringIsMissing(idx)) {
+            tmpBuf = keel::String(salloc);
+            return {};
+        }
+        return v.stringElemRef(idx);
+    }
+    if (!v.isText())
+        throw Error(keel::format("{}: s and pat must be strings", fn), 0, 0, fn, "", keel::format("numkit:{}:badArg", fn));
+    isStrElem = false;
+    tmpBuf = v.toString(salloc);
+    return tmpBuf.as_ref();
+}
+
+void regexpDispatch(const Value &s, const Value &pat, keel::ArrayRef<Value> opts,
+                    keel::MutArrayRef<Value> outs, bool ignoreCaseDefault, const char *fn,
+                    keel::Allocator *mr)
+{
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Allocator *salloc = scratch.allocator();
+
+    detail::MatlabRegexConfig cfg(salloc);
+    detail::parseMatlabRegexOptions(opts, ignoreCaseDefault, false, fn, salloc, cfg);
+
+    static constexpr const char *kOrder[] = {
+        "start", "end", "tokenExtents", "match", "tokens", "names", "split"
+    };
+    keel::SmallArray<keel::StringRef, 8> keys;
+    if (!cfg.outKeys.empty()) {
+        if (outs.size() > cfg.outKeys.size())
+            throw Error("Too many output arguments.", 0, 0, fn, "", keel::format("numkit:{}:nargout", fn));
+        for (keel::usize i = 0u; i < cfg.outKeys.size(); ++i)
+            keys.push_back(cfg.outKeys[i].as_ref());
+    } else {
+        if (outs.size() > 7u)
+            throw Error("Too many output arguments.", 0, 0, fn, "", keel::format("numkit:{}:nargout", fn));
+        for (const char *k : kOrder)
+            keys.push_back(k);
+    }
+    const keel::usize k = outs.empty() ? 1u : keel::min<keel::usize>(outs.size(), keys.size());
+
+    const bool sCont = isContainerArg(s);
+    const bool pCont = isContainerArg(pat);
+    if (!s.isText() && !s.isCell())
+        throw Error(keel::format("{}: s and pat must be strings", fn), 0, 0, fn, "", keel::format("numkit:{}:badArg", fn));
+    if (!pat.isText() && !pat.isCell())
+        throw Error(keel::format("{}: s and pat must be strings", fn), 0, 0, fn, "", keel::format("numkit:{}:badArg", fn));
+
+    const bool wrapCell = cfg.forceCellOutput || sCont || pCont;
+    if (!wrapCell) {
+        keel::String sBuf(salloc), pBuf(salloc);
+        bool sIsStr = false, pIsStr = false;
+        const keel::StringRef text = extractElemText(s, 0u, sIsStr, sBuf, fn, salloc);
+        const keel::StringRef patRef = extractElemText(pat, 0u, pIsStr, pBuf, fn, salloc);
+        const keel::regex::Regex re = detail::compileMatlabRegex(patRef, cfg.reOpts, fn, salloc);
+        for (keel::usize i = 0u; i < k; ++i) {
+            if (!outs.empty()) {
+                outs[i] = cfg.repOpts.once
+                    ? regexpScalarOnce(text, sIsStr, re, keys[i], salloc, mr)
+                    : regexpScalarAll(text, sIsStr, re, keys[i], salloc, mr);
+            }
+        }
+        return;
+    }
+
+    const Dims outDims = sCont ? (pCont ? s.dims() : s.dims()) : (pCont ? pat.dims() : Dims(1u, 1u));
+    if (sCont && pCont && (s.dims().rows() != pat.dims().rows() || s.dims().cols() != pat.dims().cols())) {
+        throw Error(keel::format("{}: cell and string arrays must be the same size or scalar", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:dimMismatch", fn));
+    }
+    const keel::usize nElem = sCont ? s.numel() : (pCont ? pat.numel() : 1u);
+    const keel::usize rows = outDims.rows();
+    const keel::usize cols = outDims.cols();
+
+    for (keel::usize oi = 0u; oi < k; ++oi) {
+        if (!outs.empty())
+            outs[oi] = Value::cell(rows, cols, mr);
+    }
+    for (keel::usize ei = 0u; ei < nElem; ++ei) {
+        keel::String sBuf(salloc), pBuf(salloc);
+        bool sIsStr = false, pIsStr = false;
+        const keel::StringRef text = extractElemText(s, sCont ? ei : 0u, sIsStr, sBuf, fn, salloc);
+        const keel::StringRef patRef = extractElemText(pat, pCont ? ei : 0u, pIsStr, pBuf, fn, salloc);
+        const keel::regex::Regex re = detail::compileMatlabRegex(patRef, cfg.reOpts, fn, salloc);
+        for (keel::usize oi = 0u; oi < k; ++oi) {
+            if (!outs.empty()) {
+                outs[oi].cellAt(ei) = cfg.repOpts.once
+                    ? regexpScalarOnce(text, sIsStr, re, keys[oi], salloc, mr)
+                    : regexpScalarAll(text, sIsStr, re, keys[oi], salloc, mr);
+            }
+        }
+    }
+}
+
+} // namespace
+
+Value regexpFind(const Value &s, const Value &pat, keel::StringRef option,
+                 bool ignoreCase, keel::Allocator *mr)
+{
+    if (!s.isText() || !pat.isText()) {
+        throw Error("regexp: s and pat must be strings",
+                    0, 0, "regexp", "", "numkit:regexp:badArg");
+    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Allocator *salloc = scratch.allocator();
+    detail::MatlabRegexConfig cfg(salloc);
+    cfg.reOpts.ignore_case = ignoreCase;
+    const keel::String patOwned = pat.toString(salloc);
+    const keel::String textOwned = s.toString(salloc);
+    const keel::regex::Regex re = detail::compileMatlabRegex(patOwned.as_ref(), cfg.reOpts, "regexp", salloc);
+    return regexpScalarAll(textOwned.as_ref(), s.isString(), re, option, salloc, mr);
+}
+
+Value regexpFindOnce(const Value &s, const Value &pat, keel::StringRef option,
+                     bool ignoreCase, keel::Allocator *mr)
+{
+    if (!s.isText() || !pat.isText()) {
+        throw Error("regexp: s and pat must be strings",
+                    0, 0, "regexp", "", "numkit:regexp:badArg");
+    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Allocator *salloc = scratch.allocator();
+    detail::MatlabRegexConfig cfg(salloc);
+    cfg.reOpts.ignore_case = ignoreCase;
+    const keel::String patOwned = pat.toString(salloc);
+    const keel::String textOwned = s.toString(salloc);
+    const keel::regex::Regex re = detail::compileMatlabRegex(patOwned.as_ref(), cfg.reOpts, "regexp", salloc);
+    return regexpScalarOnce(textOwned.as_ref(), s.isString(), re, option, salloc, mr);
 }
 
 void regexp(const Value &str, const Value &pat, keel::ArrayRef<Value> opts,
@@ -340,132 +406,14 @@ void regexpi(const Value &str, const Value &pat, keel::ArrayRef<Value> opts,
     regexpDispatch(str, pat, opts, outs, true, "regexpi", mr);
 }
 
-Value regexprep(const Value &s, const Value &pat, const Value &rep,
-                bool ignoreCase, bool once, keel::Allocator *mr)
-{
-    auto isStrLike = [](const Value &v) { return v.isText() || v.isCell(); };
-    if (!isStrLike(s) || !isStrLike(pat) || !isStrLike(rep)) {
-        throw Error("regexprep: s, pat, rep must be strings or cell arrays of strings",
-                    0, 0, "regexprep", "", "numkit:regexprep:badArg");
-    }
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Allocator *salloc = scratch.allocator();
-    keel::Array<keel::String> pats(salloc);
-    keel::Array<keel::String> reps(salloc);
-    auto collect = [salloc](const Value &v, keel::Array<keel::String> &out) {
-        if (v.isCell()) {
-            for (keel::usize i = 0u; i < v.numel(); ++i) {
-                const auto sv = v.cellAt(i).toString(salloc);
-                out.emplace_back(sv.as_ref(), salloc);
-            }
-        } else {
-            const auto sv = v.toString(salloc);
-            out.emplace_back(sv.as_ref(), salloc);
-        }
-    };
-    collect(pat, pats);
-    collect(rep, reps);
-    if (reps.size() != 1u && reps.size() != pats.size()) {
-        throw Error("regexprep: Multiple replace strings and patterns given "
-                    "must have the same quantity.",
-                    0, 0, "regexprep", "", "numkit:regexprep:repCount");
-    }
-
-    if (s.isString()) {
-        const Dims &sd = s.dims();
-        Value out = (sd.ndim() >= 4)
-            ? [&]() {
-                keel::usize buf[Dims::kMaxRank];
-                for (keel::i32 i = 0; i < sd.ndim(); ++i) buf[i] = sd.dim(i);
-                return Value::stringArrayND(buf, sd.ndim(), mr);
-              }()
-            : (sd.ndim() == 3 ? Value::stringArray3D(sd.rows(), sd.cols(), sd.pages(), mr)
-                              : Value::stringArray(sd.rows(), sd.cols(), mr));
-        for (keel::usize i = 0u; i < s.numel(); ++i) {
-            if (s.stringIsMissing(i)) {
-                out.stringSetMissing(i);
-            } else {
-                out.stringElemSet(i,
-                    regexrepSeq(s.stringElemRef(i), pats.as_ref(), reps.as_ref(), ignoreCase, once, salloc));
-            }
-        }
-        return out;
-    }
-    if (s.isCell()) {
-        const keel::usize r = keel::as<keel::usize>(s.dims().rows());
-        const keel::usize c = keel::as<keel::usize>(s.dims().cols());
-        auto out = Value::cell(r, c, mr);
-        for (keel::usize i = 0u; i < s.numel(); ++i) {
-            out.cellAt(i) = Value::fromString(
-                regexrepSeq(s.cellAt(i).toString(salloc), pats.as_ref(), reps.as_ref(),
-                            ignoreCase, once, salloc),
-                mr);
-        }
-        return out;
-    }
-    return Value::fromString(
-        regexrepSeq(s.toString(salloc), pats.as_ref(), reps.as_ref(), ignoreCase, once, salloc),
-        mr);
-}
-
-Value regexprep(const Value &str, const Value &pat, const Value &rep,
-                keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    bool ignoreCase = false;
-    bool once = false;
-    keel::for_each(opts, [&](const Value &arg) {
-        if (arg.isText()) {
-            const keel::StringRef o = arg.asStringRef();
-            if (o.equals_ignore_ascii_case("ignorecase")) ignoreCase = true;
-            else if (o.equals_ignore_ascii_case("once")) once = true;
-        }
-    });
-    return regexprep(str, pat, rep, ignoreCase, once, mr);
-}
-
-Value regexptranslate(keel::StringRef op, keel::StringRef s, keel::Allocator *mr)
-{
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    if (op == "escape") {
-        return Value::fromString(keel::regex::escape(s, scratch.allocator()), mr);
-    }
-    if (op == "wildcard") {
-        return Value::fromString(keel::regex::wildcard_to_regex(s, scratch.allocator()), mr);
-    }
-    throw Error(keel::format("regexptranslate: unsupported op '{}' (supported: 'escape', 'wildcard')", op),
-                0, 0, "regexptranslate", "", "numkit:regexptranslate:badOp");
-}
-
-Value regexptranslate(keel::StringRef op, const Value &str, keel::Allocator *mr)
-{
-    return regexptranslate(op, str.toString(), mr);
-}
-
-Value regexptranslate(const Value &op, const Value &str, const Value &opt3, keel::Allocator *mr)
-{
-    keel::unused(opt3);
-    if (!op.isText()) {
-        throw Error("regexptranslate: op must be a char or string",
-                    0, 0, "regexptranslate", "", "numkit:regexptranslate:badOp");
-    }
-    if (!str.isText()) {
-        throw Error("regexptranslate: str must be a char or string",
-                    0, 0, "regexptranslate", "", "numkit:regexptranslate:badStr");
-    }
-    return regexptranslate(op.toString(), str.toString(), mr);
-}
-
-void regexValidate(keel::StringRef pattern, bool ignoreCase, keel::Allocator *mr)
-{
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::discard(compileRegex(pattern, ignoreCase, scratch.allocator()));
-}
-
 bool regexSearch(keel::StringRef text, keel::StringRef pattern, bool ignoreCase, keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::regex::Regex re = compileRegex(pattern, ignoreCase, scratch.allocator());
+    keel::regex::RegexOptions opts;
+    opts.ignore_case = ignoreCase;
+    opts.dot_all = true;
+    opts.no_empty_match = true;
+    const keel::regex::Regex re = detail::compileMatlabRegex(pattern, opts, "regexp", scratch.allocator());
     return re.is_match(text);
 }
 

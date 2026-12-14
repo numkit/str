@@ -160,7 +160,22 @@ Value convertCharsToStrings(const Value &x, keel::Allocator *mr)
     if (x.isString()) return x;
     if (x.isChar()) return Value::stringScalar(x.asStringRef(), mr);
     if (x.isCell()) {
+        bool allChar = true;
+        for (keel::usize i = 0u; i < x.numel(); ++i) {
+            if (!x.cellAt(i).isChar()) {
+                allChar = false;
+                break;
+            }
+        }
         const auto &d = x.dims();
+        if (allChar) {
+            Value out = d.is3D()
+                ? Value::stringArray3D(d.rows(), d.cols(), d.pages(), mr)
+                : Value::stringArray(d.rows(), d.cols(), mr);
+            for (keel::usize i = 0u; i < x.numel(); ++i)
+                out.stringElemSet(i, x.cellAt(i).asStringRef());
+            return out;
+        }
         auto c = d.is3D()
                     ? Value::cell3D(d.rows(), d.cols(), d.pages(), mr)
                     : Value::cell(d.rows(), d.cols(), mr);
@@ -179,19 +194,37 @@ Value convertCharsToStrings(const Value &x, keel::ArrayRef<Value> opts, keel::Al
     return convertCharsToStrings(x, mr);
 }
 
+void convertCharsToStrings(const Value &x, keel::ArrayRef<Value> opts,
+                           keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    const keel::usize nIn = 1u + opts.size();
+    if (outs.size() > nIn) {
+        throw Error("convertCharsToStrings: too many output arguments",
+                    0, 0, "convertCharsToStrings", "", "numkit:convertCharsToStrings:nargout");
+    }
+    if (!outs.empty())
+        outs[0] = convertCharsToStrings(x, mr);
+    for (keel::usize i = 1u; i < outs.size(); ++i)
+        outs[i] = convertCharsToStrings(opts[i - 1u], mr);
+}
+
 Value convertStringsToChars(const Value &x, keel::Allocator *mr)
 {
     if (x.isChar()) return x;
     if (x.isString()) {
-        if (x.numel() <= 1u) {
-            return Value::fromString(x.asStringRef(), mr);
+        if (x.numel() == 1u) {
+            if (x.stringIsMissing(0u) || x.stringElemRef(0u).empty())
+                return Value::matrix(0u, 0u, ValueType::CHAR, mr);
+            return Value::fromString(x.stringElemRef(0u), mr);
         }
         const auto &d = x.dims();
         auto c = d.is3D()
                     ? Value::cell3D(d.rows(), d.cols(), d.pages(), mr)
                     : Value::cell(d.rows(), d.cols(), mr);
         for (keel::usize i = 0u; i < x.numel(); ++i) {
-            c.cellAt(i) = Value::fromString(x.stringElemRef(i), mr);
+            c.cellAt(i) = (x.stringIsMissing(i) || x.stringElemRef(i).empty())
+                ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
+                : Value::fromString(x.stringElemRef(i), mr);
         }
         return c;
     }
@@ -202,7 +235,7 @@ Value convertStringsToChars(const Value &x, keel::Allocator *mr)
                     : Value::cell(d.rows(), d.cols(), mr);
         for (keel::usize i = 0u; i < x.numel(); ++i) {
             const auto &e = x.cellAt(i);
-            c.cellAt(i) = e.isString() ? Value::fromString(e.asStringRef(), mr) : e;
+            c.cellAt(i) = e.isString() ? convertStringsToChars(e, mr) : e;
         }
         return c;
     }
@@ -215,15 +248,34 @@ Value convertStringsToChars(const Value &x, keel::ArrayRef<Value> opts, keel::Al
     return convertStringsToChars(x, mr);
 }
 
+void convertStringsToChars(const Value &x, keel::ArrayRef<Value> opts,
+                           keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    const keel::usize nIn = 1u + opts.size();
+    if (outs.size() > nIn) {
+        throw Error("convertStringsToChars: too many output arguments",
+                    0, 0, "convertStringsToChars", "", "numkit:convertStringsToChars:nargout");
+    }
+    if (!outs.empty())
+        outs[0] = convertStringsToChars(x, mr);
+    for (keel::usize i = 1u; i < outs.size(); ++i)
+        outs[i] = convertStringsToChars(opts[i - 1u], mr);
+}
+
 Value convertContainedStringsToChars(const Value &v, keel::Allocator *mr)
 {
     if (v.isString()) {
         if (v.numel() <= 1u) {
-            return Value::fromString(v.asStringRef(), mr);
+            return (v.stringIsMissing(0u) || v.stringElemRef(0u).empty())
+                ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
+                : Value::fromString(v.stringElemRef(0u), mr);
         }
-        auto c = Value::cell(v.numel(), 1u, mr);
+        const auto &d = v.dims();
+        auto c = Value::cell(d.rows(), d.cols(), mr);
         for (keel::usize i = 0u; i < v.numel(); ++i) {
-            c.cellAt(i) = Value::fromString(v.stringElemRef(i), mr);
+            c.cellAt(i) = (v.stringIsMissing(i) || v.stringElemRef(i).empty())
+                ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
+                : Value::fromString(v.stringElemRef(i), mr);
         }
         return c;
     }
@@ -245,6 +297,25 @@ Value convertContainedStringsToChars(const Value &v, keel::Allocator *mr)
         return s;
     }
     return v;
+}
+
+Value convertContainedStringsToChars(const Value &v, keel::ArrayRef<Value>, keel::Allocator *mr)
+{
+    return convertContainedStringsToChars(v, mr);
+}
+
+void convertContainedStringsToChars(const Value &v, keel::ArrayRef<Value> opts,
+                                    keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    const keel::usize nIn = 1u + opts.size();
+    if (outs.size() > nIn) {
+        throw Error("convertContainedStringsToChars: too many output arguments",
+                    0, 0, "convertContainedStringsToChars", "", "numkit:convertContainedStringsToChars:nargout");
+    }
+    if (!outs.empty())
+        outs[0] = convertContainedStringsToChars(v, mr);
+    for (keel::usize i = 1u; i < outs.size(); ++i)
+        outs[i] = convertContainedStringsToChars(opts[i - 1u], mr);
 }
 
 void makeValidName(const Value &s, keel::ArrayRef<Value> opts,

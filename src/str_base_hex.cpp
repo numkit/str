@@ -38,18 +38,53 @@ keel::String toBaseString(keel::u64 v, keel::i32 base, keel::i32 minWidth,
     return out;
 }
 
-Value vecToBaseMatrix(const Value &d, keel::i32 base, keel::i32 minWidth, keel::Allocator *mr)
+keel::u64 valueToUnsignedBaseBits(const Value &d, keel::usize idx, keel::f64 v,
+                                keel::i32 base, keel::i32 &autoMinWidth)
 {
-    const keel::usize n = d.numel();
-    if (n == 0u) return Value::fromString("", mr);
-    if (n == 1u) {
-        const keel::f64 v = d.toScalar();
-        if (v < 0.0) {
+    if (!keel::is_finite(v) || v != keel::trunc(v)) {
+        throw Error("dec2*: value must be a finite integer",
+                    0, 0, "dec2", "", "numkit:dec2:nonInteger");
+    }
+    auto signedToBits = [&](keel::i64 iv, keel::usize bits) -> keel::u64 {
+        if (iv >= 0) return keel::as<keel::u64>(iv);
+        if (base != 2 && base != 16) {
             throw Error("dec2*: value must be non-negative",
                         0, 0, "dec2", "", "numkit:dec2:negative");
         }
-        return Value::fromString(
-            toBaseString(keel::as<keel::u64>(v), base, minWidth), mr);
+        const keel::u64 mask = (bits >= 64u) ? keel::Limits<keel::u64>::kMax : keel::low_bits_mask<keel::u64>(bits);
+        autoMinWidth = keel::max<keel::i32>(autoMinWidth, (base == 2) ? keel::as<keel::i32>(bits) : keel::as<keel::i32>(bits / 4u));
+        return keel::as<keel::u64>(iv) & mask;
+    };
+    if (d.type() == ValueType::INT64) {
+        return signedToBits(d.int64Data()[idx], 64u);
+    }
+    if (d.type() == ValueType::UINT64) {
+        return d.uint64Data()[idx];
+    }
+    if (isSignedIntegerType(d.type())) {
+        return signedToBits(keel::as<keel::i64>(v), intBitWidth(d.type()));
+    }
+    if (isUnsignedIntegerType(d.type())) {
+        return keel::as<keel::u64>(v);
+    }
+    if (v < 0.0) {
+        const keel::i64 iv = keel::as<keel::i64>(v);
+        const keel::usize bits = (iv >= -128) ? 8u
+            : (iv >= -32768) ? 16u
+            : (iv >= -2147483648LL) ? 32u : 64u;
+        return signedToBits(iv, bits);
+    }
+    return keel::as<keel::u64>(v);
+}
+
+Value vecToBaseMatrix(const Value &d, keel::i32 base, keel::i32 minWidth, keel::Allocator *mr)
+{
+    const keel::usize n = d.numel();
+    if (n == 0u) return Value::matrix(0u, 0u, ValueType::CHAR, mr);
+    if (n == 1u) {
+        keel::i32 autoW = minWidth;
+        const keel::u64 bits = valueToUnsignedBaseBits(d, 0u, d.toScalar(), base, autoW);
+        return Value::fromString(toBaseString(bits, base, autoW), mr);
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto *salloc = scratch.allocator();
@@ -58,12 +93,8 @@ Value vecToBaseMatrix(const Value &d, keel::i32 base, keel::i32 minWidth, keel::
     const auto dv = d.viewDouble(scratch);
     keel::i32 maxW = minWidth;
     for (keel::usize i = 0u; i < n; ++i) {
-        const keel::f64 v = dv[i];
-        if (v < 0.0) {
-            throw Error("dec2*: value must be non-negative",
-                        0, 0, "dec2", "", "numkit:dec2:negative");
-        }
-        rows.push_back(toBaseString(keel::as<keel::u64>(v), base, 0, salloc));
+        const keel::u64 bits = valueToUnsignedBaseBits(d, i, dv[i], base, maxW);
+        rows.push_back(toBaseString(bits, base, 0, salloc));
         maxW = keel::max<keel::i32>(maxW, keel::as<keel::i32>(rows.back().size()));
     }
     auto m = Value::matrixUninit(n, keel::as<keel::usize>(maxW), ValueType::CHAR, mr);
