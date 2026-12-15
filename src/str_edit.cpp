@@ -15,6 +15,8 @@
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -38,13 +40,13 @@ keel::usize defaultPadWidth(const Value &s)
     keel::usize mx = 0u;
     if (s.isCell()) {
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            mx = keel::max(mx, s.cellAt(i).toString().size());
+            mx = keel::max(mx, cells::at(s, i).toString().size());
         }
         return mx;
     }
     if (s.isString()) {
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            mx = keel::max(mx, s.stringElem(i).size());
+            mx = keel::max(mx, strings::elem(s, i).size());
         }
         return mx;
     }
@@ -301,8 +303,8 @@ Value strjust(const Value &M, keel::StringRef side, keel::Allocator *mr)
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         Value res = Value::like(M, ValueType::STRING, mr);
         for (keel::usize i = 0u; i < M.numel(); ++i) {
-            if (M.stringIsMissing(i)) { res.stringSetMissing(i); continue; }
-            res.stringElemSet(i, justifyLine(M.stringElemRef(i), sideCode, scratch.allocator()).as_ref());
+            if (strings::isMissing(M, i)) { strings::setMissing(res, i); continue; }
+            strings::elemSet(res, i, justifyLine(strings::elemRef(M, i), sideCode, scratch.allocator()).as_ref());
         }
         return res;
     }
@@ -310,11 +312,11 @@ Value strjust(const Value &M, keel::StringRef side, keel::Allocator *mr)
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         Value res = Value::like(M, ValueType::CELL, mr);
         for (keel::usize i = 0u; i < M.numel(); ++i) {
-            const Value &el = M.cellAt(i);
+            const Value &el = cells::at(M, i);
             if (!el.isChar())
                 throw Error("strjust: cell elements must be character vectors",
                             0, 0, "strjust", "", "numkit:strjust:badInput");
-            res.cellAt(i) = Value::fromString(
+            cells::atMut(res, i) = Value::fromString(
                 justifyLine(el.asStringRef(), sideCode, scratch.allocator()).as_ref(), mr);
         }
         return res;
@@ -387,16 +389,16 @@ Value strlength(const Value &s, keel::Allocator *mr)
 {
     if (s.isString()) {
         if (s.isScalar()) {
-            if (s.stringIsMissing(0u))
+            if (strings::isMissing(s, 0u))
                 return Value::scalar(keel::Limits<keel::f64>::quiet_nan(), mr);
-            return Value::scalar(keel::as<keel::f64>(s.stringElemRef(0u).size()), mr);
+            return Value::scalar(keel::as<keel::f64>(strings::elemRef(s, 0u).size()), mr);
         }
         auto result = Value::like(s, ValueType::DOUBLE, mr);
         keel::f64 *rd = result.doubleDataMut();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            rd[i] = s.stringIsMissing(i)
+            rd[i] = strings::isMissing(s, i)
                 ? keel::Limits<keel::f64>::quiet_nan()
-                : keel::as<keel::f64>(s.stringElemRef(i).size());
+                : keel::as<keel::f64>(strings::elemRef(s, i).size());
         }
         return result;
     }
@@ -404,12 +406,12 @@ Value strlength(const Value &s, keel::Allocator *mr)
         auto result = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
         keel::f64 *rd = result.doubleDataMut();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            const Value &el = s.cellAt(i);
+            const Value &el = cells::at(s, i);
             if (!el.isText()) {
                 throw Error("Input must be text or cell array of char vectors",
                             0, 0, "strlength", "", "numkit:strlength:unsupportedType");
             }
-            if (el.isString() && el.numel() == 1u && el.stringIsMissing(0u))
+            if (el.isString() && el.numel() == 1u && strings::isMissing(el, 0u))
                 rd[i] = keel::Limits<keel::f64>::quiet_nan();
             else
                 rd[i] = keel::as<keel::f64>(el.isChar() ? el.numel() : el.asStringRef().size());
@@ -444,7 +446,7 @@ Value vectorize(const Value &x, keel::Allocator *mr)
         out.push_back(ch);
     }
     if (x.isString()) {
-        return Value::stringScalar(out.as_ref(), mr);
+        return strings::scalar(out.as_ref(), mr);
     }
     return Value::fromString(out.as_ref(), mr);
 }

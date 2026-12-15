@@ -14,6 +14,7 @@
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/dims_args.hpp>
 #include <numkit/value/text_format.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 namespace {
@@ -220,7 +221,7 @@ void registerOnOffSwitchState(PluginContext &ctx)
     cls.methods.put(keel::String::from("string"),
         [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> out, CallContext &c) {
             keel::Allocator *mr = c.engine ? c.engine->allocator() : keel::default_allocator();
-            out[0] = Value::stringScalar(readOnOffBool(self) ? "on" : "off", mr);
+            out[0] = strings::scalar(readOnOffBool(self) ? "on" : "off", mr);
         });
     auto eqImpl = [](Value &self, keel::ArrayRef<Value> args, keel::usize,
                      keel::MutArrayRef<Value> out, CallContext &c, bool neg) {

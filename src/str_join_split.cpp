@@ -17,6 +17,8 @@
 #include <numkit/value/dims_args.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -42,16 +44,16 @@ keel::StringRef extractPartElem(const Value &p, keel::usize idx,
 {
     if (p.isString()) {
         const keel::usize i = (p.numel() == 1u) ? 0u : idx;
-        if (p.stringIsMissing(i)) {
+        if (strings::isMissing(p, i)) {
             isMiss = true;
             return {};
         }
-        return p.stringElemRef(i);
+        return strings::elemRef(p, i);
     }
     if (p.isCell()) {
         const keel::usize i = (p.numel() == 1u) ? 0u : idx;
-        const Value &elem = p.cellAt(i);
-        if (elem.isString() && elem.stringIsMissing(0u)) {
+        const Value &elem = cells::at(p, i);
+        if (elem.isString() && strings::isMissing(elem, 0u)) {
             isMiss = true;
             return {};
         }
@@ -91,7 +93,7 @@ Value concatTextImpl(keel::ArrayRef<Value> parts, bool stripCharTrailingWs,
     if (anyString) {
         Value out = hasArrayShape
             ? detail::stringArrayForDims(targetDims, mr)
-            : Value::stringArray(1u, 1u, mr);
+            : strings::array(1u, 1u, mr);
         const keel::usize n = out.numel();
         for (keel::usize i = 0u; i < n; ++i) {
             keel::String acc;
@@ -104,9 +106,9 @@ Value concatTextImpl(keel::ArrayRef<Value> parts, bool stripCharTrailingWs,
                 acc.append(s);
             }
             if (isMiss) {
-                out.stringSetMissing(i);
+                strings::setMissing(out, i);
             } else {
-                out.stringElemSet(i, acc);
+                strings::elemSet(out, i, acc);
             }
         }
         return out;
@@ -115,7 +117,7 @@ Value concatTextImpl(keel::ArrayRef<Value> parts, bool stripCharTrailingWs,
     if (anyCell) {
         Value out = hasArrayShape
             ? detail::cellForDims(targetDims, mr)
-            : Value::cell(1u, 1u, mr);
+            : cells::create(1u, 1u, mr);
         const keel::usize n = out.numel();
         for (keel::usize i = 0u; i < n; ++i) {
             keel::String acc;
@@ -123,7 +125,7 @@ Value concatTextImpl(keel::ArrayRef<Value> parts, bool stripCharTrailingWs,
             for (const Value &p : parts) {
                 acc.append(extractPartElem(p, i, doStrip, isMiss));
             }
-            out.cellAt(i) = makeCharText(acc.as_ref(), mr);
+            cells::atMut(out, i) = makeCharText(acc.as_ref(), mr);
         }
         return out;
     }
@@ -156,12 +158,12 @@ void strtok(const Value &str, const Value &delimVal,
             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     const bool isStr = str.isString();
-    if (isStr && str.stringIsMissing(0u)) {
+    if (isStr && strings::isMissing(str, 0u)) {
         if (!outs.empty()) {
-            outs[0] = Value::stringMissing(mr);
+            outs[0] = strings::missing(mr);
         }
         if (outs.size() >= 2u) {
-            outs[1] = Value::stringMissing(mr);
+            outs[1] = strings::missing(mr);
         }
         return;
     }
@@ -183,7 +185,7 @@ void strtok(const Value &str, const Value &delimVal,
 
     auto makeTokOut = [&](keel::StringRef r) -> Value {
         if (isStr) {
-            return Value::stringScalar(r, mr);
+            return strings::scalar(r, mr);
         }
         return makeCharText(r, mr);
     };
@@ -217,7 +219,7 @@ Value stringsND(keel::ArrayRef<keel::usize> dims, keel::Allocator *mr)
 {
     const keel::usize ndim = dims.size();
     if (ndim == 0u) {
-        return Value::stringScalar("", mr);
+        return strings::scalar("", mr);
     }
     const keel::usize r = dims[0];
     const keel::usize c = (ndim >= 2u) ? dims[1] : r;
@@ -228,10 +230,10 @@ Value stringsND(keel::ArrayRef<keel::usize> dims, keel::Allocator *mr)
             p *= dims[i];
         }
     }
-    auto v = (p == 0u) ? Value::stringArray(r, c, mr)
-                       : Value::stringArray3D(r, c, p, mr);
+    auto v = (p == 0u) ? strings::array(r, c, mr)
+                       : strings::array3D(r, c, p, mr);
     for (keel::usize i = 0u; i < v.numel(); ++i) {
-        v.stringElemSet(i, "");
+        strings::elemSet(v, i, "");
     }
     return v;
 }

@@ -16,6 +16,8 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -95,7 +97,7 @@ Value count(const Value &s, const Value &pat, keel::Allocator *mr)
             auto out = Value::matrix(r, c, ValueType::DOUBLE, mr);
             keel::f64 *od = out.doubleDataMut();
             for (keel::usize i = 0u; i < s.numel(); ++i)
-                od[i] = countOne(s.cellAt(i).asStringRef(), ignoreCase);
+                od[i] = countOne(cells::at(s, i).asStringRef(), ignoreCase);
             return out;
         }
         if (s.isString() && !s.isScalar()) {
@@ -104,11 +106,11 @@ Value count(const Value &s, const Value &pat, keel::Allocator *mr)
             auto out = Value::matrix(r, c, ValueType::DOUBLE, mr);
             keel::f64 *od = out.doubleDataMut();
             for (keel::usize i = 0u; i < s.numel(); ++i)
-                od[i] = s.stringIsMissing(i) ? keel::Limits<keel::f64>::quiet_nan()
-                                             : countOne(s.stringElemRef(i), ignoreCase);
+                od[i] = strings::isMissing(s, i) ? keel::Limits<keel::f64>::quiet_nan()
+                                             : countOne(strings::elemRef(s, i), ignoreCase);
             return out;
         }
-        if (s.isString() && s.stringIsMissing(0u))
+        if (s.isString() && strings::isMissing(s, 0u))
             return Value::scalar(keel::Limits<keel::f64>::quiet_nan(), mr);
         return Value::scalar(countOne(s.asStringRef(), ignoreCase), mr);
     };
@@ -156,13 +158,13 @@ Value count(const Value &s, const Value &pat, keel::ArrayRef<Value> opts, keel::
     if (s.isCell()) {
         auto out = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
-        for (keel::usize i = 0u; i < s.numel(); ++i) od[i] = countOneIc(s.cellAt(i).asStringRef());
+        for (keel::usize i = 0u; i < s.numel(); ++i) od[i] = countOneIc(cells::at(s, i).asStringRef());
         return out;
     }
     if (s.isString() && !s.isScalar()) {
         auto out = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
-        for (keel::usize i = 0u; i < s.numel(); ++i) od[i] = countOneIc(s.stringElemRef(i));
+        for (keel::usize i = 0u; i < s.numel(); ++i) od[i] = countOneIc(strings::elemRef(s, i));
         return out;
     }
     return Value::scalar(countOneIc(s.asStringRef()), mr);
@@ -174,10 +176,10 @@ Value strfind(const Value &s, const Value &pat, keel::Allocator *mr)
     if (s.isCell() || (s.isString() && !s.isScalar())) {
         const keel::usize r = keel::as<keel::usize>(s.dims().rows());
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
-        Value out = Value::cell(r, c, mr);
+        Value out = cells::create(r, c, mr);
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            out.cellAt(i) = detail::strfindOne(
-                s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i), pp, mr);
+            cells::atMut(out, i) = detail::strfindOne(
+                s.isCell() ? cells::at(s, i).asStringRef() : strings::elemRef(s, i), pp, mr);
         }
         return out;
     }
@@ -198,8 +200,8 @@ Value strfind(const Value &s, const Value &pat, keel::ArrayRef<Value> opts, keel
     });
     Value res = strfind(s, pat, mr);
     if (forceCell && !res.isCell()) {
-        Value c = Value::cell(1u, 1u, mr);
-        c.cellAt(0u) = keel::move(res);
+        Value c = cells::create(1u, 1u, mr);
+        cells::atMut(c, 0u) = keel::move(res);
         return c;
     }
     return res;
@@ -225,9 +227,9 @@ Value strrep(const Value &s, const Value &oldPat, const Value &newPat, keel::All
     const bool nc = isArr(newPat);
     const bool anyStr = s.isString() || oldPat.isString() || newPat.isString();
     if (!sc && !oc && !nc) {
-        if (s.isString() && s.stringIsMissing(0u)) return s;
+        if (s.isString() && strings::isMissing(s, 0u)) return s;
         const keel::String r = strrepOne(s.asStringRef(), oldPat.asStringRef(), newPat.asStringRef());
-        return anyStr ? Value::stringScalar(r, mr) : Value::fromString(r, mr);
+        return anyStr ? strings::scalar(r, mr) : Value::fromString(r, mr);
     }
 
     const keel::usize ns = sc ? s.numel() : 1u;
@@ -257,33 +259,33 @@ Value strrep(const Value &s, const Value &oldPat, const Value &newPat, keel::All
 
     auto getElemRef = [](const Value &v, bool isA, keel::usize i, bool &isMissing) -> keel::StringRef {
         if (!isA) {
-            if (v.isString() && v.stringIsMissing(0u)) { isMissing = true; return {}; }
+            if (v.isString() && strings::isMissing(v, 0u)) { isMissing = true; return {}; }
             return v.asStringRef();
         }
-        if (v.isCell()) return v.cellAt(i).asStringRef();
-        if (v.stringIsMissing(i)) { isMissing = true; return {}; }
-        return v.stringElemRef(i);
+        if (v.isCell()) return cells::at(v, i).asStringRef();
+        if (strings::isMissing(v, i)) { isMissing = true; return {}; }
+        return strings::elemRef(v, i);
     };
 
     if (anyStr) {
-        Value out = Value::stringArray(rr, cc, mr);
+        Value out = strings::array(rr, cc, mr);
         for (keel::usize i = 0u; i < n; ++i) {
             bool miss = false;
             const keel::StringRef si = getElemRef(s, sc, ns == 1u ? 0u : i, miss);
             const keel::StringRef oi = getElemRef(oldPat, oc, no == 1u ? 0u : i, miss);
             const keel::StringRef ni = getElemRef(newPat, nc, nn == 1u ? 0u : i, miss);
-            if (miss) out.stringSetMissing(i);
-            else out.stringElemSet(i, strrepOne(si, oi, ni));
+            if (miss) strings::setMissing(out, i);
+            else strings::elemSet(out, i, strrepOne(si, oi, ni));
         }
         return out;
     }
-    auto out = Value::cell(rr, cc, mr);
+    auto out = cells::create(rr, cc, mr);
     for (keel::usize i = 0u; i < n; ++i) {
         bool miss = false;
         const keel::StringRef si = getElemRef(s, sc, ns == 1u ? 0u : i, miss);
         const keel::StringRef oi = getElemRef(oldPat, oc, no == 1u ? 0u : i, miss);
         const keel::StringRef ni = getElemRef(newPat, nc, nn == 1u ? 0u : i, miss);
-        out.cellAt(i) = Value::fromString(strrepOne(si, oi, ni), mr);
+        cells::atMut(out, i) = Value::fromString(strrepOne(si, oi, ni), mr);
     }
     return out;
 }
@@ -373,33 +375,33 @@ Value extract(const Value &s, const Value &pat, keel::Allocator *mr)
         if (s.isString()) {
             Value res = Value::like(s, ValueType::STRING, mr);
             for (keel::usize i = 0u; i < s.numel(); ++i) {
-                if (s.stringIsMissing(i)) {
-                    res.stringSetMissing(i);
+                if (strings::isMissing(s, i)) {
+                    strings::setMissing(res, i);
                     continue;
                 }
-                const keel::StringRef el = s.stringElemRef(i);
+                const keel::StringRef el = strings::elemRef(s, i);
                 checkPos(el.size());
-                res.stringElemSet(i, el.substr(pos - 1u, 1u));
+                strings::elemSet(res, i, el.substr(pos - 1u, 1u));
             }
             return res;
         }
         if (s.isChar()) {
             const keel::StringRef el = s.asStringRef();
             checkPos(el.size());
-            Value c = Value::cell(1u, 1u, mr);
-            c.cellAt(0u) = Value::fromString(el.substr(pos - 1u, 1u), mr);
+            Value c = cells::create(1u, 1u, mr);
+            cells::atMut(c, 0u) = Value::fromString(el.substr(pos - 1u, 1u), mr);
             return c;
         }
         if (s.isCell()) {
             Value c = Value::like(s, ValueType::CELL, mr);
             for (keel::usize i = 0u; i < s.numel(); ++i) {
-                const Value &el = s.cellAt(i);
+                const Value &el = cells::at(s, i);
                 if (!el.isChar())
                     throw Error("extract: cell elements must be character vectors",
                                 0, 0, "extract", "", "numkit:extract:badInput");
                 const keel::StringRef sr = el.asStringRef();
                 checkPos(sr.size());
-                c.cellAt(i) = Value::fromString(sr.substr(pos - 1u, 1u), mr);
+                cells::atMut(c, i) = Value::fromString(sr.substr(pos - 1u, 1u), mr);
             }
             return c;
         }
@@ -411,18 +413,18 @@ Value extract(const Value &s, const Value &pat, keel::Allocator *mr)
     keel::Array<keel::StringRef> hits(scratch.allocator());
     findAllLiteral(s.asStringRef(), pat.asStringRef(), hits);
     if (s.isString()) {
-        Value out = Value::stringArray(hits.size(), hits.empty() ? 0u : 1u, mr);
+        Value out = strings::array(hits.size(), hits.empty() ? 0u : 1u, mr);
         for (keel::usize i = 0u; i < hits.size(); ++i) {
-            out.stringElemSet(i, hits[i]);
+            strings::elemSet(out, i, hits[i]);
         }
         return out;
     }
     if (hits.empty()) {
-        return Value::cell(0u, 0u, mr);
+        return cells::create(0u, 0u, mr);
     }
-    Value c = Value::cell(hits.size(), 1u, mr);
+    Value c = cells::create(hits.size(), 1u, mr);
     for (keel::usize i = 0u; i < hits.size(); ++i) {
-        c.cellAt(i) = Value::fromString(hits[i], mr);
+        cells::atMut(c, i) = Value::fromString(hits[i], mr);
     }
     return c;
 }

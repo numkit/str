@@ -10,6 +10,7 @@
 #include <keel/string.h>
 
 #include <numkit/value/value.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str::detail {
 
@@ -49,7 +50,7 @@ inline Value charOrEmpty0(keel::StringRef s, keel::Allocator *mr)
 
 inline Value textScalarOut(keel::StringRef s, bool asString, keel::Allocator *mr)
 {
-    return asString ? Value::stringScalar(s, mr) : charOrEmpty0(s, mr);
+    return asString ? numkit::strings::scalar(s, mr) : charOrEmpty0(s, mr);
 }
 
 } // namespace numkit::str::detail

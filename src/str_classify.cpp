@@ -18,6 +18,8 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -102,8 +104,8 @@ CharPredFn resolveStrPropPred(const Value &category)
 
 Value wrapInCell1x1(Value v, keel::Allocator *mr)
 {
-    auto c = Value::cell(1u, 1u, mr);
-    c.cellAt(0u) = keel::move(v);
+    auto c = cells::create(1u, 1u, mr);
+    cells::atMut(c, 0u) = keel::move(v);
     return c;
 }
 
@@ -115,10 +117,10 @@ Value isletter(const Value &s, keel::Allocator *mr)
         return applyCharPredScalar(s.asStringRef(), s.dims(), true, &keel::is_ascii_alpha, mr);
     }
     if (s.isString() && s.numel() == 1u) {
-        if (s.stringIsMissing(0u)) {
+        if (strings::isMissing(s, 0u)) {
             return Value::matrix(0u, 0u, ValueType::LOGICAL, mr);
         }
-        return applyCharPredScalar(s.stringElemRef(0u), s.dims(), false, &keel::is_ascii_alpha, mr);
+        return applyCharPredScalar(strings::elemRef(s, 0u), s.dims(), false, &keel::is_ascii_alpha, mr);
     }
     if (s.isNumeric() || s.isLogical()) {
         return Value::forDims(s.dims(), ValueType::LOGICAL, mr);
@@ -133,10 +135,10 @@ Value isspace(const Value &s, keel::Allocator *mr)
         return applyCharPredScalar(s.asStringRef(), s.dims(), true, &keel::is_ascii_space, mr);
     }
     if (s.isString() && s.numel() == 1u) {
-        if (s.stringIsMissing(0u)) {
+        if (strings::isMissing(s, 0u)) {
             return Value::matrix(0u, 0u, ValueType::LOGICAL, mr);
         }
-        return applyCharPredScalar(s.stringElemRef(0u), s.dims(), false, &keel::is_ascii_space, mr);
+        return applyCharPredScalar(strings::elemRef(s, 0u), s.dims(), false, &keel::is_ascii_space, mr);
     }
     if (s.isNumeric() || s.isLogical()) {
         return Value::forDims(s.dims(), ValueType::LOGICAL, mr);
@@ -162,13 +164,13 @@ Value isstrprop(const Value &s, const Value &category,
     if (s.isCell()) {
         Value out = detail::cellForDims(s.dims(), mr);
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            const Value &el = s.cellAt(i);
+            const Value &el = cells::at(s, i);
             if (el.isChar()) {
-                out.cellAt(i) = applyCharPredScalar(el.asStringRef(), el.dims(), true, pred, mr);
+                cells::atMut(out, i) = applyCharPredScalar(el.asStringRef(), el.dims(), true, pred, mr);
             } else if (el.isString() && el.numel() == 1u) {
-                out.cellAt(i) = el.stringIsMissing(0u)
+                cells::atMut(out, i) = strings::isMissing(el, 0u)
                     ? Value::matrix(0u, 0u, ValueType::LOGICAL, mr)
-                    : applyCharPredScalar(el.stringElemRef(0u), el.dims(), false, pred, mr);
+                    : applyCharPredScalar(strings::elemRef(el, 0u), el.dims(), false, pred, mr);
             } else {
                 throw Error("isstrprop: cell array elements must be character vectors or string scalars",
                             0, 0, "isstrprop", "", "numkit:isstrprop:badCellElem");
@@ -178,15 +180,15 @@ Value isstrprop(const Value &s, const Value &category,
     }
     if (s.isString()) {
         if (s.numel() == 1u && !forceCell) {
-            return s.stringIsMissing(0u)
+            return strings::isMissing(s, 0u)
                 ? Value::matrix(0u, 0u, ValueType::LOGICAL, mr)
-                : applyCharPredScalar(s.stringElemRef(0u), s.dims(), false, pred, mr);
+                : applyCharPredScalar(strings::elemRef(s, 0u), s.dims(), false, pred, mr);
         }
         Value out = detail::cellForDims(s.dims(), mr);
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            out.cellAt(i) = s.stringIsMissing(i)
+            cells::atMut(out, i) = strings::isMissing(s, i)
                 ? Value::matrix(0u, 0u, ValueType::LOGICAL, mr)
-                : applyCharPredScalar(s.stringElemRef(i), s.dims(), false, pred, mr);
+                : applyCharPredScalar(strings::elemRef(s, i), s.dims(), false, pred, mr);
         }
         return out;
     }
@@ -223,7 +225,7 @@ Value validatestring(const Value &str, const Value &valid, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::StringRef> cands(scratch.allocator());
     if (valid.isCell() || valid.isString()) {
-        keel::for_each(valid.cellDataVec(), [&](const Value &e) {
+        keel::for_each(cells::items(valid), [&](const Value &e) {
             cands.push_back(e.asStringRef());
         });
     } else if (valid.isChar()) {
@@ -242,7 +244,7 @@ Value validatestring(const Value &str, const Value &valid, keel::Allocator *mr)
         }
     }
     auto wrapMatch = [&](keel::StringRef r) {
-        return valid.isString() ? Value::stringScalar(r, mr) : Value::fromString(r, mr);
+        return valid.isString() ? strings::scalar(r, mr) : Value::fromString(r, mr);
     };
     if (exactHit != keel::kInvalidIndex) {
         return wrapMatch(cands[exactHit]);

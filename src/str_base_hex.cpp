@@ -19,6 +19,8 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -185,7 +187,7 @@ Value base2decFixed(const Value &s, keel::i32 base, keel::Allocator *mr)
         Value out = Value::matrix(outR, outC, ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            const keel::StringRef sr = s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i);
+            const keel::StringRef sr = s.isCell() ? cells::at(s, i).asStringRef() : strings::elemRef(s, i);
             od[i] = keel::as<keel::f64>(parseBaseN(sr, base));
         }
         return out;
@@ -298,7 +300,7 @@ Value hex2num(const Value &s, keel::Allocator *mr)
         Value out = Value::matrix(outR, outC, ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            const keel::StringRef sr = s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i);
+            const keel::StringRef sr = s.isCell() ? cells::at(s, i).asStringRef() : strings::elemRef(s, i);
             od[i] = hexBitsToDouble(sr);
         }
         return out;

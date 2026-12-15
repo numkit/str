@@ -17,6 +17,8 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -65,15 +67,15 @@ keel::usize parsePositiveDim(const Value &dimVal, const char *fn)
 keel::StringRef getJoinElem(const Value &arr, keel::usize i, bool &isMiss)
 {
     if (arr.isString()) {
-        if (arr.stringIsMissing(i)) {
+        if (strings::isMissing(arr, i)) {
             isMiss = true;
             return {};
         }
-        return arr.stringElemRef(i);
+        return strings::elemRef(arr, i);
     }
     if (arr.isCell()) {
-        const Value &c = arr.cellAt(i);
-        if (c.isString() && c.stringIsMissing(0u)) {
+        const Value &c = cells::at(arr, i);
+        if (c.isString() && strings::isMissing(c, 0u)) {
             isMiss = true;
             return {};
         }
@@ -97,8 +99,8 @@ Value splitRegexImpl(keel::StringRef s, const Value &delimArg, bool hasDelimArg,
                 pat.push_back('|');
             }
             const keel::StringRef sub = delimArg.isCell()
-                ? delimArg.cellAt(i).asStringRef()
-                : delimArg.stringElemRef(i);
+                ? cells::at(delimArg, i).asStringRef()
+                : strings::elemRef(delimArg, i);
             pat.append("(?:");
             pat.append(sub);
             pat.push_back(')');
@@ -137,15 +139,15 @@ Value splitRegexImpl(keel::StringRef s, const Value &delimArg, bool hasDelimArg,
 
     auto packTextVec = [&](keel::ArrayRef<keel::StringRef> vec) -> Value {
         if (asString) {
-            Value out = Value::stringArray(1u, vec.size(), mr);
+            Value out = strings::array(1u, vec.size(), mr);
             for (keel::usize k = 0u; k < vec.size(); ++k) {
-                out.stringElemSet(k, vec[k]);
+                strings::elemSet(out, k, vec[k]);
             }
             return out;
         }
-        Value out = Value::cell(1u, vec.size(), mr);
+        Value out = cells::create(1u, vec.size(), mr);
         for (keel::usize k = 0u; k < vec.size(); ++k) {
-            out.cellAt(k) = makeCharPart(vec[k], mr);
+            cells::atMut(out, k) = makeCharPart(vec[k], mr);
         }
         return out;
     };
@@ -194,7 +196,7 @@ Value strjoin(const Value &c, const Value &delim, keel::Allocator *mr)
     }
 
     if (outString) {
-        return outMiss ? Value::stringMissing(mr) : Value::stringScalar(out.as_ref(), mr);
+        return outMiss ? strings::missing(mr) : strings::scalar(out.as_ref(), mr);
     }
     return makeCharPart(out.as_ref(), mr);
 }
@@ -256,8 +258,8 @@ Value join(const Value &arr, const Value &delim, const Value &dim, keel::Allocat
     }
 
     Value out = arr.isString()
-        ? Value::stringArrayND(outD, outNd, mr)
-        : Value::cellND(outD, outNd, mr);
+        ? strings::arrayND(outD, outNd, mr)
+        : cells::createND(outD, outNd, mr);
 
     for (keel::usize o = 0u; o < outer; ++o) {
         for (keel::usize in = 0u; in < inner; ++in) {
@@ -276,12 +278,12 @@ Value join(const Value &arr, const Value &delim, const Value &dim, keel::Allocat
             const keel::usize dstIdx = o * inner + in;
             if (arr.isString()) {
                 if (isMiss) {
-                    out.stringSetMissing(dstIdx);
+                    strings::setMissing(out, dstIdx);
                 } else {
-                    out.stringElemSet(dstIdx, acc.as_ref());
+                    strings::elemSet(out, dstIdx, acc.as_ref());
                 }
             } else {
-                out.cellAt(dstIdx) = makeCharPart(acc.as_ref(), mr);
+                cells::atMut(out, dstIdx) = makeCharPart(acc.as_ref(), mr);
             }
         }
     }
@@ -385,15 +387,15 @@ void strsplit(const Value &s, keel::ArrayRef<Value> opts,
     keel::Array<keel::String> *mPtr = (outs.size() >= 2u) ? &matched : nullptr;
     Value c = detail::strsplitImpl(s.asStringRef(), delims.as_ref(), collapse, mr, mPtr);
     if (asString) {
-        Value strOut = Value::stringArray(1u, c.numel(), mr);
+        Value strOut = strings::array(1u, c.numel(), mr);
         for (keel::usize k = 0u; k < c.numel(); ++k) {
-            strOut.stringElemSet(k, c.cellAt(k).asStringRef());
+            strings::elemSet(strOut, k, cells::at(c, k).asStringRef());
         }
         c = keel::move(strOut);
     } else {
         for (keel::usize k = 0u; k < c.numel(); ++k) {
-            if (c.cellAt(k).asStringRef().empty()) {
-                c.cellAt(k) = Value::matrix(0u, 0u, ValueType::CHAR, mr);
+            if (cells::at(c, k).asStringRef().empty()) {
+                cells::atMut(c, k) = Value::matrix(0u, 0u, ValueType::CHAR, mr);
             }
         }
     }
@@ -402,15 +404,15 @@ void strsplit(const Value &s, keel::ArrayRef<Value> opts,
     }
     if (outs.size() >= 2u) {
         if (asString) {
-            Value mc = Value::stringArray(1u, matched.size(), mr);
+            Value mc = strings::array(1u, matched.size(), mr);
             for (keel::usize k = 0u; k < matched.size(); ++k) {
-                mc.stringElemSet(k, matched[k]);
+                strings::elemSet(mc, k, matched[k]);
             }
             outs[1] = keel::move(mc);
         } else {
-            Value mc = Value::cell(1u, matched.size(), mr);
+            Value mc = cells::create(1u, matched.size(), mr);
             for (keel::usize k = 0u; k < matched.size(); ++k) {
-                mc.cellAt(k) = makeCharPart(matched[k].as_ref(), mr);
+                cells::atMut(mc, k) = makeCharPart(matched[k].as_ref(), mr);
             }
             outs[1] = keel::move(mc);
         }
@@ -432,8 +434,8 @@ Value split(const Value &s, const Value &delim, const Value &dim, keel::Allocato
         keel::usize expectedK = keel::kInvalidIndex;
         for (keel::usize i = 0u; i < n; ++i) {
             keel::Array<keel::StringRef> p(scratch.allocator());
-            if (!s.stringIsMissing(i)) {
-                splitKeepEmpty(s.stringElemRef(i), dRef, p);
+            if (!strings::isMissing(s, i)) {
+                splitKeepEmpty(strings::elemRef(s, i), dRef, p);
                 if (expectedK == keel::kInvalidIndex) {
                     expectedK = p.size();
                 } else if (p.size() != expectedK) {
@@ -488,24 +490,24 @@ Value split(const Value &s, const Value &delim, const Value &dim, keel::Allocato
             }
         }
 
-        Value r = Value::stringArrayND(outD, outNd, mr);
+        Value r = strings::arrayND(outD, outNd, mr);
         for (keel::usize i = 0u; i < n; ++i) {
             const keel::usize o = i / inner;
             const keel::usize in = i % inner;
             for (keel::usize j = 0u; j < k; ++j) {
                 const keel::usize dst = (o * k + j) * inner + in;
-                if (s.stringIsMissing(i)) {
-                    r.stringSetMissing(dst);
+                if (strings::isMissing(s, i)) {
+                    strings::setMissing(r, dst);
                 } else {
-                    r.stringElemSet(dst, elemParts[i][j]);
+                    strings::elemSet(r, dst, elemParts[i][j]);
                 }
             }
         }
         return r;
     }
 
-    if (s.isString() && s.stringIsMissing(0u)) {
-        return Value::stringMissing(mr);
+    if (s.isString() && strings::isMissing(s, 0u)) {
+        return strings::missing(mr);
     }
 
     const keel::StringRef sRef = s.asStringRef();
@@ -515,16 +517,16 @@ Value split(const Value &s, const Value &delim, const Value &dim, keel::Allocato
     const keel::usize cols = (hasDim && explicitDim == 2u) ? parts.size() : 1u;
 
     if (s.isString()) {
-        Value r = Value::stringArray(rows, cols, mr);
+        Value r = strings::array(rows, cols, mr);
         for (keel::usize i = 0u; i < parts.size(); ++i) {
-            r.stringElemSet(i, parts[i]);
+            strings::elemSet(r, i, parts[i]);
         }
         return r;
     }
 
-    Value c = Value::cell(rows, cols, mr);
+    Value c = cells::create(rows, cols, mr);
     for (keel::usize i = 0u; i < parts.size(); ++i) {
-        c.cellAt(i) = makeCharPart(parts[i], mr);
+        cells::atMut(c, i) = makeCharPart(parts[i], mr);
     }
     return c;
 }
@@ -540,8 +542,8 @@ Value splitlines(const Value &s, keel::Allocator *mr)
         throw Error("splitlines: input must be a character vector or string",
                     0, 0, "splitlines", "", "numkit:splitlines:type");
     }
-    if (s.isString() && s.stringIsMissing(0u)) {
-        return Value::stringMissing(mr);
+    if (s.isString() && strings::isMissing(s, 0u)) {
+        return strings::missing(mr);
     }
     const keel::StringRef ss = s.asStringRef();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -565,15 +567,15 @@ Value splitlines(const Value &s, keel::Allocator *mr)
     parts.push_back(ss.substr(lineStart, ss.size() - lineStart));
 
     if (s.isString()) {
-        Value out = Value::stringArray(parts.size(), 1u, mr);
+        Value out = strings::array(parts.size(), 1u, mr);
         for (keel::usize k = 0u; k < parts.size(); ++k) {
-            out.stringElemSet(k, parts[k]);
+            strings::elemSet(out, k, parts[k]);
         }
         return out;
     }
-    auto out = Value::cell(parts.size(), 1u, mr);
+    auto out = cells::create(parts.size(), 1u, mr);
     for (keel::usize k = 0u; k < parts.size(); ++k) {
-        out.cellAt(k) = makeCharPart(parts[k], mr);
+        cells::atMut(out, k) = makeCharPart(parts[k], mr);
     }
     return out;
 }

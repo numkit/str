@@ -17,6 +17,8 @@
 
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -135,11 +137,11 @@ Value allocStringLike(const Value &s, keel::Allocator *mr)
         keel::usize buf[Dims::kMaxRank];
         for (keel::i32 i = 0; i < sd.ndim(); ++i)
             buf[i] = sd.dim(i);
-        return Value::stringArrayND(buf, sd.ndim(), mr);
+        return strings::arrayND(buf, sd.ndim(), mr);
     }
     if (sd.ndim() == 3)
-        return Value::stringArray3D(sd.rows(), sd.cols(), sd.pages(), mr);
-    return Value::stringArray(sd.rows(), sd.cols(), mr);
+        return strings::array3D(sd.rows(), sd.cols(), sd.pages(), mr);
+    return strings::array(sd.rows(), sd.cols(), mr);
 }
 
 Value regexprepCore(const Value &s, const Value &pat, const Value &rep,
@@ -158,12 +160,12 @@ Value regexprepCore(const Value &s, const Value &pat, const Value &rep,
     auto collect = [salloc](const Value &v, keel::Array<keel::String> &out) {
         if (v.isCell()) {
             for (keel::usize i = 0u; i < v.numel(); ++i) {
-                const auto sv = v.cellAt(i).toString(salloc);
+                const auto sv = cells::at(v, i).toString(salloc);
                 out.emplace_back(sv.as_ref(), salloc);
             }
         } else if (v.isString() && v.numel() != 1u) {
             for (keel::usize i = 0u; i < v.numel(); ++i)
-                out.emplace_back(v.stringElemRef(i), salloc);
+                out.emplace_back(strings::elemRef(v, i), salloc);
         } else {
             const auto sv = v.toString(salloc);
             out.emplace_back(sv.as_ref(), salloc);
@@ -180,10 +182,10 @@ Value regexprepCore(const Value &s, const Value &pat, const Value &rep,
     if (s.isString()) {
         Value out = allocStringLike(s, mr);
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            if (s.stringIsMissing(i)) {
-                out.stringSetMissing(i);
+            if (strings::isMissing(s, i)) {
+                strings::setMissing(out, i);
             } else {
-                out.stringElemSet(i, regexrepSeq(s.stringElemRef(i), pats.as_ref(), reps.as_ref(), cfg, salloc));
+                strings::elemSet(out, i, regexrepSeq(strings::elemRef(s, i), pats.as_ref(), reps.as_ref(), cfg, salloc));
             }
         }
         return out;
@@ -191,10 +193,10 @@ Value regexprepCore(const Value &s, const Value &pat, const Value &rep,
     if (s.isCell()) {
         const keel::usize r = keel::as<keel::usize>(s.dims().rows());
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
-        auto out = Value::cell(r, c, mr);
+        auto out = cells::create(r, c, mr);
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            const keel::String res = regexrepSeq(s.cellAt(i).toString(salloc), pats.as_ref(), reps.as_ref(), cfg, salloc);
-            out.cellAt(i) = detail::charOrEmpty0(res.as_ref(), mr);
+            const keel::String res = regexrepSeq(cells::at(s, i).toString(salloc), pats.as_ref(), reps.as_ref(), cfg, salloc);
+            cells::atMut(out, i) = detail::charOrEmpty0(res.as_ref(), mr);
         }
         return out;
     }
@@ -247,36 +249,36 @@ Value regexptranslate(keel::StringRef op, const Value &str, keel::Allocator *mr)
     keel::Allocator *salloc = scratch.allocator();
     if (str.isString()) {
         if (str.numel() == 1u) {
-            if (str.stringIsMissing(0u)) {
-                Value m = Value::stringScalar("", mr);
-                m.stringSetMissing(0u);
+            if (strings::isMissing(str, 0u)) {
+                Value m = strings::scalar("", mr);
+                strings::setMissing(m, 0u);
                 return m;
             }
-            const keel::String tr = translateOne(op, str.stringElemRef(0u), salloc);
-            return Value::stringScalar(tr.as_ref(), mr);
+            const keel::String tr = translateOne(op, strings::elemRef(str, 0u), salloc);
+            return strings::scalar(tr.as_ref(), mr);
         }
         Value out = allocStringLike(str, mr);
         for (keel::usize i = 0u; i < str.numel(); ++i) {
-            if (str.stringIsMissing(i))
-                out.stringSetMissing(i);
+            if (strings::isMissing(str, i))
+                strings::setMissing(out, i);
             else {
-                const keel::String tr = translateOne(op, str.stringElemRef(i), salloc);
-                out.stringElemSet(i, tr.as_ref());
+                const keel::String tr = translateOne(op, strings::elemRef(str, i), salloc);
+                strings::elemSet(out, i, tr.as_ref());
             }
         }
         return out;
     }
     if (str.isCell()) {
-        Value out = Value::cell(str.dims().rows(), str.dims().cols(), mr);
+        Value out = cells::create(str.dims().rows(), str.dims().cols(), mr);
         for (keel::usize i = 0u; i < str.numel(); ++i) {
-            const Value &el = str.cellAt(i);
+            const Value &el = cells::at(str, i);
             if (!el.isText()) {
                 throw Error("regexptranslate: cell elements must be text",
                             0, 0, "regexptranslate", "", "numkit:regexptranslate:badStr");
             }
             const keel::String sOwned = el.toString(salloc);
             const keel::String tr = translateOne(op, sOwned.as_ref(), salloc);
-            out.cellAt(i) = detail::charOrEmpty0(tr.as_ref(), mr);
+            cells::atMut(out, i) = detail::charOrEmpty0(tr.as_ref(), mr);
         }
         return out;
     }

@@ -15,6 +15,8 @@
 
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -57,7 +59,7 @@ PosRange resolvePos(keel::StringRef s, const Value &p, bool allowZero = false, b
 
 Value strLikeOf(const Value &s, keel::StringRef out, keel::Allocator *mr)
 {
-    if (s.isString()) return Value::stringScalar(out, mr);
+    if (s.isString()) return strings::scalar(out, mr);
     return out.empty() ? Value::matrix(0u, 0u, ValueType::CHAR, mr) : Value::fromString(out, mr);
 }
 
@@ -174,28 +176,28 @@ Value extractBetween(const Value &s, const Value &start, const Value &end, bool 
     const auto matches = findAllBetweenPairs(ss, start, end, scratch.allocator());
     if (s.isString()) {
         if (matches.empty())
-            return Value::stringArray(0u, 0u, mr);
+            return strings::array(0u, 0u, mr);
         if (matches.size() == 1u) {
             const auto &m = matches[0];
             const keel::usize beg = inclusive ? m.openBegin : m.openEnd;
             const keel::usize endIdx = inclusive ? m.closeEnd : m.closeBegin;
-            return Value::stringScalar(ss.substr(beg, endIdx - beg), mr);
+            return strings::scalar(ss.substr(beg, endIdx - beg), mr);
         }
-        auto sa = Value::stringArray(matches.size(), 1u, mr);
+        auto sa = strings::array(matches.size(), 1u, mr);
         for (keel::usize i = 0u; i < matches.size(); ++i) {
             const auto &m = matches[i];
             const keel::usize beg = inclusive ? m.openBegin : m.openEnd;
             const keel::usize endIdx = inclusive ? m.closeEnd : m.closeBegin;
-            sa.stringElemSet(i, ss.substr(beg, endIdx - beg));
+            strings::elemSet(sa, i, ss.substr(beg, endIdx - beg));
         }
         return sa;
     }
-    auto c = Value::cell(matches.size(), 1u, mr);
+    auto c = cells::create(matches.size(), 1u, mr);
     for (keel::usize i = 0u; i < matches.size(); ++i) {
         const auto &m = matches[i];
         const keel::usize beg = inclusive ? m.openBegin : m.openEnd;
         const keel::usize endIdx = inclusive ? m.closeEnd : m.closeBegin;
-        c.cellAt(i) = strLikeOf(s, ss.substr(beg, endIdx - beg), mr);
+        cells::atMut(c, i) = strLikeOf(s, ss.substr(beg, endIdx - beg), mr);
     }
     return c;
 }

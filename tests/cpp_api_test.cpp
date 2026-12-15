@@ -5,6 +5,8 @@
 #include <numkit/str.hpp>
 #include <numkit/sys/lite_context.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 #include <keel/array.h>
 #include <keel/math.h>
@@ -47,14 +49,14 @@ TEST(StrCppApiTest, ComparisonsAndPredicates)
     EXPECT_EQ(hexMask.logicalData()[1], 1u);
     EXPECT_EQ(hexMask.logicalData()[2], 0u);
 
-    EXPECT_TRUE(str::isstringscalar(Value::stringScalar("ok")).toBool());
-    EXPECT_TRUE(str::isStringScalar(Value::stringScalar("ok")).toBool());
+    EXPECT_TRUE(str::isstringscalar(numkit::strings::scalar("ok")).toBool());
+    EXPECT_TRUE(str::isStringScalar(numkit::strings::scalar("ok")).toBool());
     EXPECT_FALSE(str::isstringscalar(Value::fromString("ok")).toBool());
 
-    Value choices = Value::cell(1u, 3u);
-    choices.cellAt(0u) = Value::fromString("linear");
-    choices.cellAt(1u) = Value::fromString("cubic");
-    choices.cellAt(2u) = Value::fromString("spline");
+    Value choices = numkit::cells::create(1u, 3u);
+    numkit::cells::atMut(choices, 0u) = Value::fromString("linear");
+    numkit::cells::atMut(choices, 1u) = Value::fromString("cubic");
+    numkit::cells::atMut(choices, 2u) = Value::fromString("spline");
     EXPECT_EQ(str::validatestring(Value::fromString("cub"), choices).asStringRef(), "cubic");
     EXPECT_EQ(str::strmatch(Value::fromString("cub"), choices).toScalar(), 2.0);
 }
@@ -69,32 +71,32 @@ TEST(StrCppApiTest, JoinSplitAndConstruction)
     EXPECT_EQ(str::strcat(keel::ArrayRef<Value>(parts, 3u)).asStringRef(), "alpha-beta");
     EXPECT_EQ(str::append(keel::ArrayRef<Value>(parts, 3u)).asStringRef(), "alpha-beta");
 
-    Value c = Value::cell(1u, 3u);
-    c.cellAt(0u) = Value::fromString("one");
-    c.cellAt(1u) = Value::fromString("two");
-    c.cellAt(2u) = Value::fromString("three");
+    Value c = numkit::cells::create(1u, 3u);
+    numkit::cells::atMut(c, 0u) = Value::fromString("one");
+    numkit::cells::atMut(c, 1u) = Value::fromString("two");
+    numkit::cells::atMut(c, 2u) = Value::fromString("three");
     EXPECT_EQ(str::strjoin(c, ", ").asStringRef(), "one, two, three");
     const Value joined = str::join(c, Value::fromString("|"));
     EXPECT_TRUE(joined.isCell());
     EXPECT_EQ(joined.numel(), 1u);
-    EXPECT_EQ(joined.cellAt(0u).asStringRef(), "one|two|three");
+    EXPECT_EQ(numkit::cells::at(joined, 0u).asStringRef(), "one|two|three");
 
     const Value delim = Value::fromString(",");
     auto [splitParts, splitMatches] = str::strsplit<2u>(
         Value::fromString("a,,b,c"), keel::ArrayRef<Value>(&delim, 1u));
     EXPECT_EQ(splitParts.numel(), 3u);
-    EXPECT_EQ(splitParts.cellAt(1u).asStringRef(), "b");
+    EXPECT_EQ(numkit::cells::at(splitParts, 1u).asStringRef(), "b");
     EXPECT_EQ(splitMatches.numel(), 2u);
-    EXPECT_EQ(splitMatches.cellAt(0u).asStringRef(), ",,");
+    EXPECT_EQ(numkit::cells::at(splitMatches, 0u).asStringRef(), ",,");
 
-    const Value sp = str::split(Value::stringScalar("a,,b"), Value::stringScalar(","));
+    const Value sp = str::split(numkit::strings::scalar("a,,b"), numkit::strings::scalar(","));
     EXPECT_TRUE(sp.isString());
     EXPECT_EQ(sp.numel(), 3u);
-    EXPECT_EQ(sp.stringElemRef(1u), "");
+    EXPECT_EQ(numkit::strings::elemRef(sp, 1u), "");
 
     const Value lines = str::splitlines(Value::fromString("l1\r\nl2\nl3"));
     EXPECT_EQ(lines.numel(), 3u);
-    EXPECT_EQ(lines.cellAt(1u).asStringRef(), "l2");
+    EXPECT_EQ(numkit::cells::at(lines, 1u).asStringRef(), "l2");
 
     auto [tok, rem] = str::strtok<2u>(Value::fromString("  hello world  "));
     EXPECT_EQ(tok.asStringRef(), "hello");
@@ -130,7 +132,7 @@ TEST(StrCppApiTest, EditingSearchAndExtraction)
     EXPECT_EQ(str::findstr(Value::fromString("ab"), Value::fromString("abab")).numel(), 2u);
 
     EXPECT_EQ(str::strrep(Value::fromString("foo bar foo"), Value::fromString("foo"), Value::fromString("baz")).asStringRef(), "baz bar baz");
-    EXPECT_EQ(str::replace(Value::stringScalar("abc"), Value::stringScalar("b"), Value::stringScalar("X")).asStringRef(), "aXc");
+    EXPECT_EQ(str::replace(numkit::strings::scalar("abc"), numkit::strings::scalar("b"), numkit::strings::scalar("X")).asStringRef(), "aXc");
     EXPECT_EQ(str::erase(Value::fromString("hello world"), Value::fromString("o")).asStringRef(), "hell wrld");
     EXPECT_EQ(str::extract(Value::fromString("x1x1"), Value::fromString("1")).numel(), 2u);
 
@@ -138,8 +140,8 @@ TEST(StrCppApiTest, EditingSearchAndExtraction)
     EXPECT_EQ(str::extractBefore(Value::fromString("pre:post"), Value::fromString(":")).asStringRef(), "pre");
     const Value eb = str::extractBetween(Value::fromString("[a] and [b]"), Value::fromString("["), Value::fromString("]"));
     EXPECT_EQ(eb.numel(), 2u);
-    EXPECT_EQ(eb.cellAt(0u).asStringRef(), "a");
-    EXPECT_EQ(eb.cellAt(1u).asStringRef(), "b");
+    EXPECT_EQ(numkit::cells::at(eb, 0u).asStringRef(), "a");
+    EXPECT_EQ(numkit::cells::at(eb, 1u).asStringRef(), "b");
 
     EXPECT_EQ(str::insertAfter(Value::fromString("ac"), Value::fromString("a"), Value::fromString("b")).asStringRef(), "abc");
     EXPECT_EQ(str::insertBefore(Value::fromString("ac"), Value::fromString("c"), Value::fromString("b")).asStringRef(), "abc");
@@ -159,11 +161,11 @@ TEST(StrCppApiTest, FormattingAndConversions)
     mat.doubleDataMut()[3] = 4.0;
     EXPECT_EQ(str::mat2str(mat).asStringRef(), "[1 2;3 4]");
 
-    const Value comp = str::compose(Value::stringScalar("%d:%d"), mat);
+    const Value comp = str::compose(numkit::strings::scalar("%d:%d"), mat);
     EXPECT_TRUE(comp.isString());
     EXPECT_EQ(comp.dims().rows(), 2u);
-    EXPECT_EQ(comp.stringElemRef(0u), "1:2");
-    EXPECT_EQ(comp.stringElemRef(1u), "3:4");
+    EXPECT_EQ(numkit::strings::elemRef(comp, 0u), "1:2");
+    EXPECT_EQ(numkit::strings::elemRef(comp, 1u), "3:4");
 
     EXPECT_DOUBLE_EQ(str::str2double(Value::fromString("1,234.5")).toScalar(), 1234.5);
     const Value cz = str::str2double(Value::fromString("3 - 4i"));
@@ -177,7 +179,7 @@ TEST(StrCppApiTest, FormattingAndConversions)
     EXPECT_TRUE(c1.isChar());
 
     Value st = Value::structure();
-    st.field("name") = Value::stringScalar("nk");
+    st.field("name") = numkit::strings::scalar("nk");
     const Value stOut = str::convertContainedStringsToChars(st);
     EXPECT_TRUE(stOut.field("name").isChar());
     EXPECT_EQ(stOut.field("name").asStringRef(), "nk");
@@ -187,8 +189,8 @@ TEST(StrCppApiTest, FormattingAndConversions)
     EXPECT_EQ(vn1.asStringRef(), "x1st_col");
     EXPECT_TRUE(mod1.toBool());
 
-    auto [vn2, mod2] = str::makeValidName<2u>(Value::stringScalar("valid_name"));
-    EXPECT_EQ(vn2.stringElemRef(0u), "valid_name");
+    auto [vn2, mod2] = str::makeValidName<2u>(numkit::strings::scalar("valid_name"));
+    EXPECT_EQ(numkit::strings::elemRef(vn2, 0u), "valid_name");
     EXPECT_FALSE(mod2.toBool());
 }
 
@@ -216,18 +218,18 @@ TEST(StrCppApiTest, RegexEngine)
     EXPECT_EQ(st.numel(), 2u);
     EXPECT_DOUBLE_EQ(st.doubleData()[0], 1.0);
     EXPECT_DOUBLE_EQ(en.doubleData()[0], 6.0);
-    EXPECT_EQ(m.cellAt(0u).asStringRef(), "foo=12");
-    EXPECT_EQ(m.cellAt(1u).asStringRef(), "bar=345");
-    EXPECT_EQ(tok.cellAt(0u).cellAt(0u).asStringRef(), "foo");
-    EXPECT_EQ(tok.cellAt(0u).cellAt(1u).asStringRef(), "12");
-    EXPECT_EQ(te.cellAt(0u).dims().rows(), 2u);
+    EXPECT_EQ(numkit::cells::at(m, 0u).asStringRef(), "foo=12");
+    EXPECT_EQ(numkit::cells::at(m, 1u).asStringRef(), "bar=345");
+    EXPECT_EQ(numkit::cells::at(numkit::cells::at(tok, 0u), 0u).asStringRef(), "foo");
+    EXPECT_EQ(numkit::cells::at(numkit::cells::at(tok, 0u), 1u).asStringRef(), "12");
+    EXPECT_EQ(numkit::cells::at(te, 0u).dims().rows(), 2u);
     EXPECT_EQ(names.dims().cols(), 2u);
     ASSERT_NE(names.structArrayElem(1u).get("key"), nullptr);
     ASSERT_NE(names.structArrayElem(1u).get("val"), nullptr);
     EXPECT_EQ(names.structArrayElem(1u).get("key")->asStringRef(), "bar");
     EXPECT_EQ(names.structArrayElem(1u).get("val")->asStringRef(), "345");
     EXPECT_EQ(sp.numel(), 3u);
-    EXPECT_EQ(sp.cellAt(1u).asStringRef(), "; ");
+    EXPECT_EQ(numkit::cells::at(sp, 1u).asStringRef(), "; ");
 
     const Value onceOpt = Value::fromString("once");
     const Value firstStart = str::regexp(Value::fromString("ABC123"), Value::fromString("[a-z]+\\d+"),

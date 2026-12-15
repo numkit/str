@@ -14,6 +14,8 @@
 #include <numkit/str.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str::detail {
 
@@ -65,9 +67,9 @@ inline Value strsplitImpl(keel::StringRef s,
         }
     }
     parts.push_back(keel::move(current));
-    auto c = Value::cell(1u, parts.size(), mr);
+    auto c = numkit::cells::create(1u, parts.size(), mr);
     for (keel::usize k = 0u; k < parts.size(); ++k) {
-        c.cellAt(k) = Value::fromString(parts[k], mr);
+        numkit::cells::atMut(c, k) = Value::fromString(parts[k], mr);
     }
     return c;
 }
@@ -84,7 +86,7 @@ inline void appendDelims(const Value &delim, keel::Array<keel::String> &delims)
 {
     if (delim.isCell()) {
         for (keel::usize i = 0u; i < delim.numel(); ++i) {
-            delims.push_back(delim.cellAt(i).toString(delims.allocator()));
+            delims.push_back(numkit::cells::at(delim, i).toString(delims.allocator()));
         }
     } else {
         delims.push_back(delim.toString(delims.allocator()));
@@ -95,12 +97,12 @@ inline void collectMatchPatterns(const Value &pat, keel::Array<keel::String> &ou
 {
     if (pat.isCell()) {
         for (keel::usize i = 0u; i < pat.numel(); ++i) {
-            out.push_back(pat.cellAt(i).toString(out.allocator()));
+            out.push_back(numkit::cells::at(pat, i).toString(out.allocator()));
         }
     } else if (pat.isString() && pat.numel() != 1u) {
         for (keel::usize i = 0u; i < pat.numel(); ++i) {
-            if (!pat.stringIsMissing(i))
-                out.push_back(keel::String::from(pat.stringElemRef(i), out.allocator()));
+            if (!numkit::strings::isMissing(pat, i))
+                out.push_back(keel::String::from(numkit::strings::elemRef(pat, i), out.allocator()));
         }
     } else {
         out.push_back(pat.toString(out.allocator()));
@@ -112,10 +114,10 @@ inline Value mapStringCell(const Value &s, Op op, keel::Allocator *mr)
 {
     const keel::usize r = keel::as<keel::usize>(s.dims().rows());
     const keel::usize c = keel::as<keel::usize>(s.dims().cols());
-    auto out = Value::cell(r, c, mr);
+    auto out = numkit::cells::create(r, c, mr);
     const keel::usize n = s.numel();
     for (keel::usize i = 0u; i < n; ++i) {
-        out.cellAt(i) = Value::fromString(op(s.cellAt(i).asStringRef()), mr);
+        numkit::cells::atMut(out, i) = Value::fromString(op(numkit::cells::at(s, i).asStringRef()), mr);
     }
     return out;
 }
@@ -129,13 +131,13 @@ inline Value mapStringPreserveClass(const Value &s, Op op, keel::Allocator *mr)
     if (s.isString()) {
         const keel::usize r = keel::as<keel::usize>(s.dims().rows());
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
-        Value out = Value::stringArray(r, c, mr);
+        Value out = numkit::strings::array(r, c, mr);
         const keel::usize n = s.numel();
         for (keel::usize i = 0u; i < n; ++i) {
-            if (s.stringIsMissing(i))
-                out.stringSetMissing(i);
+            if (numkit::strings::isMissing(s, i))
+                numkit::strings::setMissing(out, i);
             else
-                out.stringElemSet(i, op(s.stringElemRef(i)));
+                numkit::strings::elemSet(out, i, op(numkit::strings::elemRef(s, i)));
         }
         return out;
     }
@@ -169,14 +171,14 @@ inline Value stringArrayForDims(const Dims &d, keel::Allocator *mr)
 {
     keel::usize arr[Dims::kMaxRank];
     for (keel::i32 i = 0; i < d.ndim(); ++i) arr[i] = d.dim(i);
-    return Value::stringArrayND(arr, d.ndim(), mr);
+    return numkit::strings::arrayND(arr, d.ndim(), mr);
 }
 
 inline Value cellForDims(const Dims &d, keel::Allocator *mr)
 {
     keel::usize arr[Dims::kMaxRank];
     for (keel::i32 i = 0; i < d.ndim(); ++i) arr[i] = d.dim(i);
-    return Value::cellND(arr, d.ndim(), mr);
+    return numkit::cells::createND(arr, d.ndim(), mr);
 }
 
 } // namespace numkit::str::detail

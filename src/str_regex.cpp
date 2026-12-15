@@ -18,6 +18,8 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -27,17 +29,17 @@ Value rowTextOfRefs(const keel::StringRef *v, keel::usize n, bool asString, keel
 {
     if (asString) {
         if (n == 0u)
-            return Value::stringArray(0u, 0u, mr);
-        auto out = Value::stringArray(1u, n, mr);
+            return strings::array(0u, 0u, mr);
+        auto out = strings::array(1u, n, mr);
         for (keel::usize i = 0u; i < n; ++i)
-            out.stringElemSet(i, v[i]);
+            strings::elemSet(out, i, v[i]);
         return out;
     }
     if (n == 0u)
-        return Value::cell(0u, 0u, mr);
-    auto out = Value::cell(1u, n, mr);
+        return cells::create(0u, 0u, mr);
+    auto out = cells::create(1u, n, mr);
     for (keel::usize i = 0u; i < n; ++i)
-        out.cellAt(i) = detail::charOrEmpty0(v[i], mr);
+        cells::atMut(out, i) = detail::charOrEmpty0(v[i], mr);
     return out;
 }
 
@@ -123,21 +125,21 @@ Value regexpScalarAll(keel::StringRef text,
 
     if (option.equals_ignore_ascii_case("tokens")) {
         if (matches.empty())
-            return Value::cell(0u, 0u, mr);
-        auto out = Value::cell(1u, matches.size(), mr);
+            return cells::create(0u, 0u, mr);
+        auto out = cells::create(1u, matches.size(), mr);
         for (keel::usize i = 0u; i < matches.size(); ++i) {
             const auto caps = matches[i].captures.as_ref();
             const keel::usize ngrp = (caps.size() > 1u) ? (caps.size() - 1u) : 0u;
             if (asString) {
-                auto inner = Value::stringArray(1u, ngrp, mr);
+                auto inner = strings::array(1u, ngrp, mr);
                 for (keel::usize g = 0u; g < ngrp; ++g)
-                    inner.stringElemSet(g, captureSpanRef(text, caps, g + 1u));
-                out.cellAt(i) = keel::move(inner);
+                    strings::elemSet(inner, g, captureSpanRef(text, caps, g + 1u));
+                cells::atMut(out, i) = keel::move(inner);
             } else {
-                auto inner = Value::cell(1u, ngrp, mr);
+                auto inner = cells::create(1u, ngrp, mr);
                 for (keel::usize g = 0u; g < ngrp; ++g)
-                    inner.cellAt(g) = detail::charOrEmpty0(captureSpanRef(text, caps, g + 1u), mr);
-                out.cellAt(i) = keel::move(inner);
+                    cells::atMut(inner, g) = detail::charOrEmpty0(captureSpanRef(text, caps, g + 1u), mr);
+                cells::atMut(out, i) = keel::move(inner);
             }
         }
         return out;
@@ -156,10 +158,10 @@ Value regexpScalarAll(keel::StringRef text,
 
     if (option.equals_ignore_ascii_case("tokenextents")) {
         if (matches.empty())
-            return Value::cell(0u, 0u, mr);
-        auto out = Value::cell(1u, matches.size(), mr);
+            return cells::create(0u, 0u, mr);
+        auto out = cells::create(1u, matches.size(), mr);
         for (keel::usize i = 0u; i < matches.size(); ++i)
-            out.cellAt(i) = buildTokenExtentsMatrix(matches[i], mr);
+            cells::atMut(out, i) = buildTokenExtentsMatrix(matches[i], mr);
         return out;
     }
 
@@ -190,8 +192,8 @@ Value regexpScalarOnce(keel::StringRef text,
 
     if (option.equals_ignore_ascii_case("match")) {
         if (!has && asString) {
-            Value m = Value::stringScalar("", mr);
-            m.stringSetMissing(0u);
+            Value m = strings::scalar("", mr);
+            strings::setMissing(m, 0u);
             return m;
         }
         return detail::textScalarOut(
@@ -201,18 +203,18 @@ Value regexpScalarOnce(keel::StringRef text,
 
     if (option.equals_ignore_ascii_case("tokens")) {
         if (!has)
-            return asString ? Value::stringArray(0u, 0u, mr) : Value::cell(0u, 0u, mr);
+            return asString ? strings::array(0u, 0u, mr) : cells::create(0u, 0u, mr);
         const auto caps = matchOpt->captures.as_ref();
         const keel::usize ngrp = (caps.size() > 1u) ? (caps.size() - 1u) : 0u;
         if (asString) {
-            auto out = Value::stringArray(1u, ngrp, mr);
+            auto out = strings::array(1u, ngrp, mr);
             for (keel::usize g = 0u; g < ngrp; ++g)
-                out.stringElemSet(g, captureSpanRef(text, caps, g + 1u));
+                strings::elemSet(out, g, captureSpanRef(text, caps, g + 1u));
             return out;
         }
-        auto out = Value::cell(1u, ngrp, mr);
+        auto out = cells::create(1u, ngrp, mr);
         for (keel::usize g = 0u; g < ngrp; ++g)
-            out.cellAt(g) = detail::charOrEmpty0(captureSpanRef(text, caps, g + 1u), mr);
+            cells::atMut(out, g) = detail::charOrEmpty0(captureSpanRef(text, caps, g + 1u), mr);
         return out;
     }
 
@@ -257,7 +259,7 @@ keel::StringRef extractElemText(const Value &v, keel::usize idx, bool &isStrElem
                                 keel::String &tmpBuf, const char *fn, keel::Allocator *salloc)
 {
     if (v.isCell()) {
-        const Value &el = v.cellAt(idx);
+        const Value &el = cells::at(v, idx);
         if (!el.isText())
             throw Error(keel::format("{}: s and pat must be strings", fn), 0, 0, fn, "", keel::format("numkit:{}:badArg", fn));
         isStrElem = el.isString();
@@ -266,11 +268,11 @@ keel::StringRef extractElemText(const Value &v, keel::usize idx, bool &isStrElem
     }
     if (v.isString()) {
         isStrElem = true;
-        if (v.stringIsMissing(idx)) {
+        if (strings::isMissing(v, idx)) {
             tmpBuf = keel::String(salloc);
             return {};
         }
-        return v.stringElemRef(idx);
+        return strings::elemRef(v, idx);
     }
     if (!v.isText())
         throw Error(keel::format("{}: s and pat must be strings", fn), 0, 0, fn, "", keel::format("numkit:{}:badArg", fn));
@@ -341,7 +343,7 @@ void regexpDispatch(const Value &s, const Value &pat, keel::ArrayRef<Value> opts
 
     for (keel::usize oi = 0u; oi < k; ++oi) {
         if (!outs.empty())
-            outs[oi] = Value::cell(rows, cols, mr);
+            outs[oi] = cells::create(rows, cols, mr);
     }
     for (keel::usize ei = 0u; ei < nElem; ++ei) {
         keel::String sBuf(salloc), pBuf(salloc);
@@ -351,7 +353,7 @@ void regexpDispatch(const Value &s, const Value &pat, keel::ArrayRef<Value> opts
         const keel::regex::Regex re = detail::compileMatlabRegex(patRef, cfg.reOpts, fn, salloc);
         for (keel::usize oi = 0u; oi < k; ++oi) {
             if (!outs.empty()) {
-                outs[oi].cellAt(ei) = cfg.repOpts.once
+                cells::atMut(outs[oi], ei) = cfg.repOpts.once
                     ? regexpScalarOnce(text, sIsStr, re, keys[oi], salloc, mr)
                     : regexpScalarAll(text, sIsStr, re, keys[oi], salloc, mr);
             }

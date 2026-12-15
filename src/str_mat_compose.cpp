@@ -20,6 +20,8 @@
 #include <numkit/value/text_format.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_type.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -195,10 +197,10 @@ Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel
         const keel::StringRef fmtRef = fmt.asStringRef();
         const keel::String tr = ::numkit::formatOnce(fmtRef, {}, 0u, true);
         if (wantString) {
-            return Value::stringScalar(tr.as_ref(), mr);
+            return strings::scalar(tr.as_ref(), mr);
         }
-        auto out = Value::cell(1u, 1u, mr);
-        out.cellAt(0u) = tr.empty() ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
+        auto out = cells::create(1u, 1u, mr);
+        cells::atMut(out, 0u) = tr.empty() ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
                                     : Value::fromString(tr.as_ref(), mr);
         return out;
     }
@@ -213,11 +215,11 @@ Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel
         const keel::usize outCols = (C == 0u) ? 0u : (C + M - 1u) / M;
 
         auto buildResult = [&](keel::usize rows, keel::usize cols) -> Value {
-            return wantString ? Value::stringArray(rows, cols, mr) : Value::cell(rows, cols, mr);
+            return wantString ? strings::array(rows, cols, mr) : cells::create(rows, cols, mr);
         };
         auto setElem = [&](Value &v, keel::usize idx, keel::StringRef s) {
-            if (wantString) v.stringElemSet(idx, s);
-            else v.cellAt(idx) = Value::fromString(s, mr);
+            if (wantString) strings::elemSet(v, idx, s);
+            else cells::atMut(v, idx) = Value::fromString(s, mr);
         };
 
         if (R == 0u || C == 0u) return buildResult(R, outCols);
@@ -229,8 +231,8 @@ Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel
         auto elemAt = [&](keel::usize idx) -> Value {
             if (x.isNumeric()) return Value::scalar(xdv[idx], mr);
             if (x.isLogical()) return Value::logicalScalar(x.logicalData()[idx] != 0u, mr);
-            if (x.isString()) return Value::stringScalar(x.stringElemRef(idx), mr);
-            if (x.isCell()) return x.cellAt(idx);
+            if (x.isString()) return strings::scalar(strings::elemRef(x, idx), mr);
+            if (x.isCell()) return cells::at(x, idx);
             return Value::scalar(0.0, mr);
         };
         keel::Array<Value> chunk(scratch.allocator());
@@ -263,7 +265,7 @@ Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel
         if (!vp->isScalar() && vp->dims().rows() > 1u)
             R = keel::max<keel::usize>(R, vp->dims().rows());
     }
-    Value result = wantString ? Value::stringArray(R, 1u, mr) : Value::cell(R, 1u, mr);
+    Value result = wantString ? strings::array(R, 1u, mr) : cells::create(R, 1u, mr);
     keel::Array<Value> rowVals(scratch.allocator());
     rowVals.reserve(argPtrs.size());
     for (keel::usize r = 0u; r < R; ++r) {
@@ -272,11 +274,11 @@ Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel
             const Value &v = *vp;
             const keel::usize idx = (v.numel() <= 1u) ? 0u : (r % v.numel());
             if (v.isString()) {
-                rowVals.push_back(Value::stringScalar(v.stringElemRef(idx), mr));
+                rowVals.push_back(strings::scalar(strings::elemRef(v, idx), mr));
             } else if (v.isChar()) {
                 rowVals.push_back(v);
             } else if (v.isCell()) {
-                rowVals.push_back(v.cellAt(idx));
+                rowVals.push_back(cells::at(v, idx));
             } else if (v.isNumeric() || v.isLogical()) {
                 const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
                 rowVals.push_back(Value::scalar(dv[idx], mr));
@@ -286,8 +288,8 @@ Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel
         }
         const keel::String s =
             ::numkit::formatOnce(fmtRef, {rowVals.data(), rowVals.size()}, 0u, true);
-        if (wantString) result.stringElemSet(r, s.as_ref());
-        else result.cellAt(r) = Value::fromString(s.as_ref(), mr);
+        if (wantString) strings::elemSet(result, r, s.as_ref());
+        else cells::atMut(result, r) = Value::fromString(s.as_ref(), mr);
     }
     return result;
 }

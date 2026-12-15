@@ -17,6 +17,8 @@
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -122,12 +124,12 @@ Value str2double(const Value &s, keel::Allocator *mr)
         bool anyComplex = false;
         for (keel::usize i = 0u; i < n; ++i) {
             if (s.isCell()) {
-                const Value &el = s.cellAt(i);
+                const Value &el = cells::at(s, i);
                 res[i] = el.isText()
                              ? str2doubleParse(el.asStringRef())
                              : Str2DoubleResult{nan, 0.0, false};
             } else {
-                res[i] = str2doubleParse(s.stringElemRef(i));
+                res[i] = str2doubleParse(strings::elemRef(s, i));
             }
             anyComplex = anyComplex || res[i].isComplex;
         }
@@ -159,11 +161,11 @@ Value str2double(const Value &s, keel::Allocator *mr)
 Value convertCharsToStrings(const Value &x, keel::Allocator *mr)
 {
     if (x.isString()) return x;
-    if (x.isChar()) return Value::stringScalar(x.asStringRef(), mr);
+    if (x.isChar()) return strings::scalar(x.asStringRef(), mr);
     if (x.isCell()) {
         bool allChar = true;
         for (keel::usize i = 0u; i < x.numel(); ++i) {
-            if (!x.cellAt(i).isChar()) {
+            if (!cells::at(x, i).isChar()) {
                 allChar = false;
                 break;
             }
@@ -171,18 +173,18 @@ Value convertCharsToStrings(const Value &x, keel::Allocator *mr)
         const auto &d = x.dims();
         if (allChar) {
             Value out = d.is3D()
-                ? Value::stringArray3D(d.rows(), d.cols(), d.pages(), mr)
-                : Value::stringArray(d.rows(), d.cols(), mr);
+                ? strings::array3D(d.rows(), d.cols(), d.pages(), mr)
+                : strings::array(d.rows(), d.cols(), mr);
             for (keel::usize i = 0u; i < x.numel(); ++i)
-                out.stringElemSet(i, x.cellAt(i).asStringRef());
+                strings::elemSet(out, i, cells::at(x, i).asStringRef());
             return out;
         }
         auto c = d.is3D()
-                    ? Value::cell3D(d.rows(), d.cols(), d.pages(), mr)
-                    : Value::cell(d.rows(), d.cols(), mr);
+                    ? cells::create3D(d.rows(), d.cols(), d.pages(), mr)
+                    : cells::create(d.rows(), d.cols(), mr);
         for (keel::usize i = 0u; i < x.numel(); ++i) {
-            const auto &e = x.cellAt(i);
-            c.cellAt(i) = e.isChar() ? Value::stringScalar(e.asStringRef(), mr) : e;
+            const auto &e = cells::at(x, i);
+            cells::atMut(c, i) = e.isChar() ? strings::scalar(e.asStringRef(), mr) : e;
         }
         return c;
     }
@@ -214,29 +216,29 @@ Value convertStringsToChars(const Value &x, keel::Allocator *mr)
     if (x.isChar()) return x;
     if (x.isString()) {
         if (x.numel() == 1u) {
-            if (x.stringIsMissing(0u) || x.stringElemRef(0u).empty())
+            if (strings::isMissing(x, 0u) || strings::elemRef(x, 0u).empty())
                 return Value::matrix(0u, 0u, ValueType::CHAR, mr);
-            return Value::fromString(x.stringElemRef(0u), mr);
+            return Value::fromString(strings::elemRef(x, 0u), mr);
         }
         const auto &d = x.dims();
         auto c = d.is3D()
-                    ? Value::cell3D(d.rows(), d.cols(), d.pages(), mr)
-                    : Value::cell(d.rows(), d.cols(), mr);
+                    ? cells::create3D(d.rows(), d.cols(), d.pages(), mr)
+                    : cells::create(d.rows(), d.cols(), mr);
         for (keel::usize i = 0u; i < x.numel(); ++i) {
-            c.cellAt(i) = (x.stringIsMissing(i) || x.stringElemRef(i).empty())
+            cells::atMut(c, i) = (strings::isMissing(x, i) || strings::elemRef(x, i).empty())
                 ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
-                : Value::fromString(x.stringElemRef(i), mr);
+                : Value::fromString(strings::elemRef(x, i), mr);
         }
         return c;
     }
     if (x.isCell()) {
         const auto &d = x.dims();
         auto c = d.is3D()
-                    ? Value::cell3D(d.rows(), d.cols(), d.pages(), mr)
-                    : Value::cell(d.rows(), d.cols(), mr);
+                    ? cells::create3D(d.rows(), d.cols(), d.pages(), mr)
+                    : cells::create(d.rows(), d.cols(), mr);
         for (keel::usize i = 0u; i < x.numel(); ++i) {
-            const auto &e = x.cellAt(i);
-            c.cellAt(i) = e.isString() ? convertStringsToChars(e, mr) : e;
+            const auto &e = cells::at(x, i);
+            cells::atMut(c, i) = e.isString() ? convertStringsToChars(e, mr) : e;
         }
         return c;
     }
@@ -267,26 +269,26 @@ Value convertContainedStringsToChars(const Value &v, keel::Allocator *mr)
 {
     if (v.isString()) {
         if (v.numel() <= 1u) {
-            return (v.stringIsMissing(0u) || v.stringElemRef(0u).empty())
+            return (strings::isMissing(v, 0u) || strings::elemRef(v, 0u).empty())
                 ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
-                : Value::fromString(v.stringElemRef(0u), mr);
+                : Value::fromString(strings::elemRef(v, 0u), mr);
         }
         const auto &d = v.dims();
-        auto c = Value::cell(d.rows(), d.cols(), mr);
+        auto c = cells::create(d.rows(), d.cols(), mr);
         for (keel::usize i = 0u; i < v.numel(); ++i) {
-            c.cellAt(i) = (v.stringIsMissing(i) || v.stringElemRef(i).empty())
+            cells::atMut(c, i) = (strings::isMissing(v, i) || strings::elemRef(v, i).empty())
                 ? Value::matrix(0u, 0u, ValueType::CHAR, mr)
-                : Value::fromString(v.stringElemRef(i), mr);
+                : Value::fromString(strings::elemRef(v, i), mr);
         }
         return c;
     }
     if (v.isCell()) {
         const auto &d = v.dims();
         auto c = d.is3D()
-                    ? Value::cell3D(d.rows(), d.cols(), d.pages(), mr)
-                    : Value::cell(d.rows(), d.cols(), mr);
+                    ? cells::create3D(d.rows(), d.cols(), d.pages(), mr)
+                    : cells::create(d.rows(), d.cols(), mr);
         for (keel::usize i = 0u; i < v.numel(); ++i) {
-            c.cellAt(i) = convertContainedStringsToChars(v.cellAt(i), mr);
+            cells::atMut(c, i) = convertContainedStringsToChars(cells::at(v, i), mr);
         }
         return c;
     }

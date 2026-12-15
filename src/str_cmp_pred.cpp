@@ -17,6 +17,8 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::str {
 
@@ -30,7 +32,7 @@ Value strCmpElementwise(const Value &a, const Value &b, Pred cmp,
         return v.isCell() || (v.isString() && !v.isScalar());
     };
     auto elemIsText = [](const Value &v, keel::usize idx) -> bool {
-        return v.isCell() ? v.cellAt(idx).isText() : v.isString();
+        return v.isCell() ? cells::at(v, idx).isText() : v.isString();
     };
     const bool ac = isArr(a);
     const bool bc = isArr(b);
@@ -90,9 +92,9 @@ Value strCmpElementwise(const Value &a, const Value &b, Pred cmp,
             continue;
         }
         const keel::StringRef sa = !ac ? scalA
-            : (a.isCell() ? a.cellAt(ia).asStringRef() : a.stringElemRef(ia));
+            : (a.isCell() ? cells::at(a, ia).asStringRef() : strings::elemRef(a, ia));
         const keel::StringRef sb = !bc ? scalB
-            : (b.isCell() ? b.cellAt(ib).asStringRef() : b.stringElemRef(ib));
+            : (b.isCell() ? cells::at(b, ib).asStringRef() : strings::elemRef(b, ib));
         od[i] = cmp(sa, sb) ? 1u : 0u;
     }
     return out;
@@ -146,7 +148,7 @@ Value strPredicate(const Value &s,
         Value out = Value::matrixUninit(r, c, ValueType::LOGICAL, mr);
         keel::u8 *od = out.logicalDataMut();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            const keel::StringRef el = s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i);
+            const keel::StringRef el = s.isCell() ? cells::at(s, i).asStringRef() : strings::elemRef(s, i);
             od[i] = strMatchAny(el, pats.as_ref(), ignoreCase, pred) ? 1u : 0u;
         }
         return out;
@@ -220,7 +222,7 @@ Value strmatch(const Value &patVal, const Value &arr, const Value &mode, keel::A
     keel::Array<keel::f64> hits(scratch.allocator());
     if (arr.isCell() || arr.isString()) {
         for (keel::usize i = 0u; i < arr.numel(); ++i) {
-            const keel::String s = arr.isCell() ? arr.cellAt(i).toString() : arr.stringElem(i);
+            const keel::String s = arr.isCell() ? cells::at(arr, i).toString() : strings::elem(arr, i);
             const bool m = exact ? (s == pat) : s.as_ref().starts_with(pat);
             if (m) {
                 hits.push_back(keel::as<keel::f64>(i + 1u));
@@ -271,15 +273,15 @@ Value matchesImpl(const Value &s, const Value &pat, bool ignoreCase, keel::Alloc
         Value out = Value::matrix(r, c, ValueType::LOGICAL, mr);
         keel::u8 *od = out.logicalDataMut();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
-            if (s.isString() && s.stringIsMissing(i)) {
+            if (s.isString() && strings::isMissing(s, i)) {
                 od[i] = 0u;
                 continue;
             }
-            od[i] = matchOne(s.isCell() ? s.cellAt(i).asStringRef() : s.stringElemRef(i)) ? 1u : 0u;
+            od[i] = matchOne(s.isCell() ? cells::at(s, i).asStringRef() : strings::elemRef(s, i)) ? 1u : 0u;
         }
         return out;
     }
-    if (s.isString() && s.stringIsMissing(0u)) {
+    if (s.isString() && strings::isMissing(s, 0u)) {
         return Value::logicalScalar(false, mr);
     }
     return Value::logicalScalar(matchOne(s.asStringRef()), mr);
