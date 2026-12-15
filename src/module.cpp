@@ -169,13 +169,13 @@ Value makeOnOffState(bool isOn, keel::Allocator *mr)
     keel::Allocator *a = mr ? mr : keel::default_allocator();
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->props.put(keel::String::from("value", a), Value::logicalScalar(isOn, a));
-    return Value::object("matlab.lang.OnOffSwitchState", keel::move(st), false, mr);
+    return objects::create("matlab.lang.OnOffSwitchState", keel::move(st), false, mr);
 }
 
 bool readOnOffBool(const Value &v)
 {
-    if (v.isObject() && v.objectClassNameRef() == "matlab.lang.OnOffSwitchState") {
-        const auto *st = v.objectStateConst();
+    if (v.isObject() && objects::classNameRef(v) == "matlab.lang.OnOffSwitchState") {
+        const auto *st = objects::stateConst(v);
         if (st) {
             if (const Value *p = st->props.get("value")) return p->toBool();
         }
