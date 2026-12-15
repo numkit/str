@@ -13,6 +13,7 @@
 
 #include <numkit/str.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::str::detail {
 
@@ -161,7 +162,7 @@ inline Value strfindOne(keel::StringRef ss, keel::StringRef pp, keel::Allocator 
     if (hits.empty()) {
         return Value::Empty;
     }
-    return Value::fromIndices0Based(hits.as_ref(), true, mr);
+    return fromIndices0Based(hits.as_ref(), true, mr);
 }
 
 inline Value stringArrayForDims(const Dims &d, keel::Allocator *mr)

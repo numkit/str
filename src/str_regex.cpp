@@ -17,6 +17,7 @@
 
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::str {
 
@@ -150,7 +151,7 @@ Value regexpScalarAll(keel::StringRef text,
         keel::for_each(matches, [&](const keel::regex::RegexMatch &m) {
             idx.push_back(keel::as<keel::f64>(m.full.end));
         });
-        return Value::fromRow(idx.as_ref(), mr);
+        return fromRow(idx.as_ref(), mr);
     }
 
     if (option.equals_ignore_ascii_case("tokenextents")) {
@@ -169,7 +170,7 @@ Value regexpScalarAll(keel::StringRef text,
     keel::for_each(matches, [&](const keel::regex::RegexMatch &m) {
         idx.push_back(keel::as<keel::f64>(m.full.start + 1u));
     });
-    return Value::fromRow(idx.as_ref(), mr);
+    return fromRow(idx.as_ref(), mr);
 }
 
 Value regexpScalarOnce(keel::StringRef text,
