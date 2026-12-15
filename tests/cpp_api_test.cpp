@@ -7,6 +7,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include <keel/array.h>
 #include <keel/math.h>
@@ -178,11 +179,11 @@ TEST(StrCppApiTest, FormattingAndConversions)
     const Value c1 = str::convertStringsToChars(s1);
     EXPECT_TRUE(c1.isChar());
 
-    Value st = Value::structure();
-    st.field("name") = numkit::strings::scalar("nk");
+    Value st = numkit::structs::create();
+    numkit::structs::fieldMut(st, "name") = numkit::strings::scalar("nk");
     const Value stOut = str::convertContainedStringsToChars(st);
-    EXPECT_TRUE(stOut.field("name").isChar());
-    EXPECT_EQ(stOut.field("name").asStringRef(), "nk");
+    EXPECT_TRUE(numkit::structs::field(stOut, "name").isChar());
+    EXPECT_EQ(numkit::structs::field(stOut, "name").asStringRef(), "nk");
 
     EXPECT_EQ(str::makeValidName(Value::fromString("1st col")).asStringRef(), "x1st_col");
     auto [vn1, mod1] = str::makeValidName<2u>(Value::fromString("1st col"));
@@ -224,10 +225,10 @@ TEST(StrCppApiTest, RegexEngine)
     EXPECT_EQ(numkit::cells::at(numkit::cells::at(tok, 0u), 1u).asStringRef(), "12");
     EXPECT_EQ(numkit::cells::at(te, 0u).dims().rows(), 2u);
     EXPECT_EQ(names.dims().cols(), 2u);
-    ASSERT_NE(names.structArrayElem(1u).get("key"), nullptr);
-    ASSERT_NE(names.structArrayElem(1u).get("val"), nullptr);
-    EXPECT_EQ(names.structArrayElem(1u).get("key")->asStringRef(), "bar");
-    EXPECT_EQ(names.structArrayElem(1u).get("val")->asStringRef(), "345");
+    ASSERT_NE(numkit::structs::arrayElem(names, 1u).get("key"), nullptr);
+    ASSERT_NE(numkit::structs::arrayElem(names, 1u).get("val"), nullptr);
+    EXPECT_EQ(numkit::structs::arrayElem(names, 1u).get("key")->asStringRef(), "bar");
+    EXPECT_EQ(numkit::structs::arrayElem(names, 1u).get("val")->asStringRef(), "345");
     EXPECT_EQ(sp.numel(), 3u);
     EXPECT_EQ(numkit::cells::at(sp, 1u).asStringRef(), "; ");
 

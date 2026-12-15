@@ -19,6 +19,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace numkit::str {
 
@@ -292,10 +293,10 @@ Value convertContainedStringsToChars(const Value &v, keel::Allocator *mr)
         }
         return c;
     }
-    if (v.isStruct() && !v.isStructArray()) {
-        auto s = Value::structure(mr);
-        for (const auto &entry : v.structFields()) {
-            s.field(entry.key) = convertContainedStringsToChars(entry.value, mr);
+    if (v.isStruct() && !structs::isArray(v)) {
+        auto s = structs::create(mr);
+        for (const auto &entry : structs::fields(v)) {
+            structs::fieldMut(s, entry.key) = convertContainedStringsToChars(entry.value, mr);
         }
         return s;
     }

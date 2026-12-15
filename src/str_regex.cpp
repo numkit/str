@@ -20,6 +20,7 @@
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace numkit::str {
 
@@ -88,26 +89,26 @@ Value regexpScalarAll(keel::StringRef text,
     if (option.equals_ignore_ascii_case("names")) {
         const auto named = re.named_groups();
         if (matches.empty()) {
-            Value out = Value::structArray(0u, 0u, mr);
+            Value out = structs::createArray(0u, 0u, mr);
             keel::for_each(named, [&](const keel::regex::NamedGroup &nm) {
-                out.setFieldAll(nm.name.as_ref(), Value::Empty);
+                structs::setFieldAll(out, nm.name.as_ref(), Value::Empty);
             });
             return out;
         }
         if (matches.size() == 1u) {
-            Value out = Value::structure(mr);
+            Value out = structs::create(mr);
             const auto caps = matches[0].captures.as_ref();
             keel::for_each(named, [&](const keel::regex::NamedGroup &nm) {
-                out.setFieldAll(nm.name.as_ref(),
+                structs::setFieldAll(out, nm.name.as_ref(),
                                 detail::textScalarOut(captureSpanRef(text, caps, nm.group_index), asString, mr));
             });
             return out;
         }
-        Value out = Value::structArray(1u, matches.size(), mr);
+        Value out = structs::createArray(1u, matches.size(), mr);
         for (keel::usize i = 0u; i < matches.size(); ++i) {
             const auto caps = matches[i].captures.as_ref();
             keel::for_each(named, [&](const keel::regex::NamedGroup &nm) {
-                out.setField(i, nm.name.as_ref(),
+                structs::setField(out, i, nm.name.as_ref(),
                              detail::textScalarOut(captureSpanRef(text, caps, nm.group_index), asString, mr));
             });
         }
@@ -221,16 +222,16 @@ Value regexpScalarOnce(keel::StringRef text,
     if (option.equals_ignore_ascii_case("names")) {
         const auto named = re.named_groups();
         if (!has) {
-            Value out = Value::structArray(0u, 0u, mr);
+            Value out = structs::createArray(0u, 0u, mr);
             keel::for_each(named, [&](const keel::regex::NamedGroup &nm) {
-                out.setFieldAll(nm.name.as_ref(), Value::Empty);
+                structs::setFieldAll(out, nm.name.as_ref(), Value::Empty);
             });
             return out;
         }
-        Value out = Value::structure(mr);
+        Value out = structs::create(mr);
         const auto caps = matchOpt->captures.as_ref();
         keel::for_each(named, [&](const keel::regex::NamedGroup &nm) {
-            out.setFieldAll(nm.name.as_ref(),
+            structs::setFieldAll(out, nm.name.as_ref(),
                             detail::textScalarOut(captureSpanRef(text, caps, nm.group_index), asString, mr));
         });
         return out;
