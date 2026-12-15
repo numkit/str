@@ -15,6 +15,7 @@
 #include <keel/string.h>
 
 #include <numkit/value/datatypes.hpp>
+#include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 
 namespace numkit::str {
