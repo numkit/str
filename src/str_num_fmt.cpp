@@ -19,6 +19,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/text_format.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::str {
 
@@ -64,7 +65,7 @@ keel::String num2strComplexArray(const Value &x, keel::i32 precOverride,
     const keel::usize cols = x.dims().cols();
     if (rows * cols == 0u) return keel::String(alloc);
     keel::ArenaTemp scratch = keel::get_scratch(alloc);
-    const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
+    const keel::ArrayRef<keel::c64> cxv = coerce::viewComplex(x, scratch);
     const keel::c64 *d = cxv.data();
 
     bool anyImag = false;
@@ -170,7 +171,7 @@ keel::String num2strArrayFormat(const Value &x, keel::i32 N)
     bool allInt = true;
     keel::i32 maxChars = 1;
     keel::ArenaTemp scratch = keel::get_scratch(nullptr);
-    const auto dv = x.viewDouble(scratch);
+    const auto dv = coerce::viewDouble(x, scratch);
     keel::for_each(dv, [&](keel::f64 v) {
         if (!keel::is_finite(v)) {
             allInt = false;
@@ -216,7 +217,7 @@ Value charMatrixFromLines(keel::StringRef s, keel::Allocator *mr)
     keel::usize maxW = 0u;
     keel::for_each(lines, [&](keel::StringRef L) { maxW = keel::max(maxW, L.size()); });
     auto m = Value::matrix(lines.size(), maxW, ValueType::CHAR, mr);
-    char *dst = m.charDataMut();
+    char *dst = m.dataMut<char>();
     for (keel::usize r = 0u; r < lines.size(); ++r) {
         for (keel::usize c = 0u; c < maxW; ++c) {
             dst[c * lines.size() + r] = (c < lines[r].size()) ? lines[r][c] : ' ';
@@ -234,7 +235,7 @@ Value num2str(const Value &x, keel::Allocator *mr)
             const keel::String layout = num2strComplexArray(x, -1);
             return charMatrixFromLines(layout.as_ref(), mr);
         }
-        return Value::fromString(num2strComplexScalar(x.toComplex(), -1), mr);
+        return Value::fromString(num2strComplexScalar(coerce::toComplex(x), -1), mr);
     }
     if (x.isEmpty()) return Value::fromString("", mr);
     if (!x.isScalar()) {
@@ -261,7 +262,7 @@ Value num2str(const Value &x, keel::i32 N, keel::Allocator *mr)
             const keel::String layout = num2strComplexArray(x, n);
             return charMatrixFromLines(layout.as_ref(), mr);
         }
-        return Value::fromString(num2strComplexScalar(x.toComplex(), n), mr);
+        return Value::fromString(num2strComplexScalar(coerce::toComplex(x), n), mr);
     }
     if (x.isEmpty()) return Value::fromString("", mr);
     if (!x.isScalar()) {
@@ -282,7 +283,7 @@ Value num2str(const Value &x, keel::StringRef fmt, keel::Allocator *mr)
             const keel::usize cols = x.dims().cols();
             if (rows * cols == 0u) return Value::fromString("", mr);
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
+            const keel::ArrayRef<keel::c64> cxv = coerce::viewComplex(x, scratch);
             const keel::c64 *d = cxv.data();
             auto *salloc = scratch.allocator();
             keel::Array<keel::String> cells(rows * cols, salloc);
@@ -316,7 +317,7 @@ Value num2str(const Value &x, keel::StringRef fmt, keel::Allocator *mr)
             }
             return Value::fromString(out, mr);
         }
-        const keel::c64 z = x.toComplex();
+        const keel::c64 z = coerce::toComplex(x);
         keel::String s = num2str(Value::scalar(z.real(), mr), fmt, mr).toString();
         if (z.imag() == 0.0) return Value::fromString(s, mr);
         s.push_back(z.imag() < 0.0 ? '-' : '+');
@@ -337,10 +338,10 @@ Value num2str(const Value &x, keel::StringRef fmt, keel::Allocator *mr)
     auto rawRows = keel::Array<keel::String>(salloc);
     rawRows.reserve(nrows);
 
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
     for (keel::usize r = 0u; r < nrows; ++r) {
         Value rowv = Value::matrix(1u, ncols, ValueType::DOUBLE, mr);
-        keel::f64 *rd = rowv.doubleDataMut();
+        keel::f64 *rd = rowv.dataMut<keel::f64>();
         for (keel::usize c = 0u; c < ncols; ++c) {
             rd[c] = xv[c * nrows + r];
         }
@@ -386,7 +387,7 @@ Value num2str(const Value &x, keel::StringRef fmt, keel::Allocator *mr)
 
     if (nrows == 1u) return Value::fromString(rows[0], mr);
     auto m = Value::matrix(nrows, maxW, ValueType::CHAR, mr);
-    char *dst = m.charDataMut();
+    char *dst = m.dataMut<char>();
     for (keel::usize r = 0u; r < nrows; ++r) {
         for (keel::usize c = 0u; c < maxW; ++c) {
             dst[c * nrows + r] = (c < rows[r].size()) ? rows[r][c] : ' ';
@@ -410,11 +411,11 @@ Value int2str(const Value &x, keel::Allocator *mr)
         const bool cplx = x.isComplex();
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::ArrayRef<keel::f64> xv =
-            cplx ? keel::ArrayRef<keel::f64>{} : x.viewDouble(scratch);
+            cplx ? keel::ArrayRef<keel::f64>{} : coerce::viewDouble(x, scratch);
         const keel::ArrayRef<keel::c64> cxv =
-            cplx ? x.viewComplex(scratch) : keel::ArrayRef<keel::c64>{};
+            cplx ? coerce::viewComplex(x, scratch) : keel::ArrayRef<keel::c64>{};
         Value rounded = Value::matrix(x.dims().rows(), x.dims().cols(), ValueType::DOUBLE, mr);
-        keel::f64 *rd = rounded.doubleDataMut();
+        keel::f64 *rd = rounded.dataMut<keel::f64>();
         keel::f64 maxabs = 0.0;
         for (keel::usize i = 0u; i < n; ++i) {
             const keel::f64 vi = cplx ? cxv[i].real() : xv[i];
@@ -432,7 +433,7 @@ Value int2str(const Value &x, keel::Allocator *mr)
     }
     if (x.isEmpty()) return Value::fromString("", mr);
 
-    const keel::f64 v = x.isComplex() ? x.toComplex().real() : x.toScalar();
+    const keel::f64 v = x.isComplex() ? coerce::toComplex(x).real() : x.toScalar();
     if (keel::is_nan(v)) return Value::fromString("NaN", mr);
     if (keel::is_inf(v)) return Value::fromString(v < 0.0 ? "-Inf" : "Inf", mr);
     keel::f64 r = keel::round(v);

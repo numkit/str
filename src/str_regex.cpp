@@ -58,7 +58,7 @@ Value buildTokenExtentsMatrix(const keel::regex::RegexMatch &m, keel::Allocator 
 {
     const keel::usize ng = (m.captures.size() > 1u) ? (m.captures.size() - 1u) : 1u;
     auto te = Value::matrix(ng, 2u, ValueType::DOUBLE, mr);
-    keel::f64 *td = te.doubleDataMut();
+    keel::f64 *td = te.dataMut<keel::f64>();
     for (keel::usize g = 0u; g < ng; ++g) {
         const auto &sub = (m.captures.size() > 1u) ? m.captures[g + 1u] : m.full;
         if (sub.matched) {

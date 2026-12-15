@@ -75,7 +75,7 @@ Value strCmpElementwise(const Value &a, const Value &b, Pred cmp,
     }
 
     auto out = Value::matrixUninit(rr, cc, ValueType::LOGICAL, mr);
-    auto *od = out.logicalDataMut();
+    auto *od = out.logicalSpanMut().data();
     if ((!ac && !a.isText()) || (!bc && !b.isText())) {
         if (n > 0u) {
             keel::mem_zero(od, n);
@@ -146,7 +146,7 @@ Value strPredicate(const Value &s,
         const keel::usize r = keel::as<keel::usize>(s.dims().rows());
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
         Value out = Value::matrixUninit(r, c, ValueType::LOGICAL, mr);
-        keel::u8 *od = out.logicalDataMut();
+        keel::u8 *od = out.logicalSpanMut().data();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
             const keel::StringRef el = s.isCell() ? cells::at(s, i).asStringRef() : strings::elemRef(s, i);
             od[i] = strMatchAny(el, pats.as_ref(), ignoreCase, pred) ? 1u : 0u;
@@ -231,7 +231,7 @@ Value strmatch(const Value &patVal, const Value &arr, const Value &mode, keel::A
     } else if (arr.isChar()) {
         const keel::usize R = arr.dims().rows();
         const keel::usize C = arr.dims().cols();
-        const char *cd = arr.charData();
+        const char *cd = arr.data<char>();
         for (keel::usize r = 0u; r < R; ++r) {
             keel::String s(scratch.allocator());
             s.reserve(C);
@@ -251,7 +251,7 @@ Value strmatch(const Value &patVal, const Value &arr, const Value &mode, keel::A
         return Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
     }
     auto out = Value::matrixUninit(hits.size(), 1u, ValueType::DOUBLE, mr);
-    keel::copy_n(hits.data(), hits.size(), out.doubleDataMut());
+    keel::copy_n(hits.data(), hits.size(), out.dataMut<keel::f64>());
     return out;
 }
 
@@ -271,7 +271,7 @@ Value matchesImpl(const Value &s, const Value &pat, bool ignoreCase, keel::Alloc
         const keel::usize r = keel::as<keel::usize>(s.dims().rows());
         const keel::usize c = keel::as<keel::usize>(s.dims().cols());
         Value out = Value::matrix(r, c, ValueType::LOGICAL, mr);
-        keel::u8 *od = out.logicalDataMut();
+        keel::u8 *od = out.logicalSpanMut().data();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
             if (s.isString() && strings::isMissing(s, i)) {
                 od[i] = 0u;

@@ -22,6 +22,7 @@
 #include <numkit/value/value_type.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::str {
 
@@ -39,7 +40,7 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
         }
         const keel::usize R = x.dims().rows();
         const keel::usize C = x.dims().cols();
-        const char *cd = (x.numel() > 0u) ? x.charData() : nullptr;
+        const char *cd = (x.numel() > 0u) ? x.data<char>() : nullptr;
         auto appendQuotedRow = [&](keel::String &dst, keel::usize r) {
             dst.push_back('\'');
             for (keel::usize c = 0u; c < C; ++c) {
@@ -76,7 +77,7 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
     if (x.isLogical()) {
         auto fmtL = [](bool v) -> const char * { return v ? "true" : "false"; };
         if (x.isScalar()) return Value::fromString(fmtL(x.toScalar() != 0.0), mr);
-        const keel::u8 *ld = x.logicalData();
+        const keel::u8 *ld = x.logicalSpan().data();
         keel::String out;
         out.push_back('[');
         for (keel::usize r = 0u; r < R; ++r) {
@@ -99,7 +100,7 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
 
     if (x.isComplex()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
+        const keel::ArrayRef<keel::c64> cxv = coerce::viewComplex(x, scratch);
         const keel::c64 *cd = cxv.data();
         auto appendFmtC = [&](keel::String &dst, const keel::c64 &z) {
             const keel::f64 im = z.imag();
@@ -136,7 +137,7 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
     keel::String out;
     out.reserve(R * C * keel::as<keel::usize>(prec + 4) + R + 4u);
     out.push_back('[');
@@ -227,10 +228,10 @@ Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel
         Value result = buildResult(R, outCols);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::ArrayRef<keel::f64> xdv =
-            x.isNumeric() ? x.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+            x.isNumeric() ? coerce::viewDouble(x, scratch) : keel::ArrayRef<keel::f64>{};
         auto elemAt = [&](keel::usize idx) -> Value {
             if (x.isNumeric()) return Value::scalar(xdv[idx], mr);
-            if (x.isLogical()) return Value::logicalScalar(x.logicalData()[idx] != 0u, mr);
+            if (x.isLogical()) return Value::logicalScalar(x.logicalSpan().data()[idx] != 0u, mr);
             if (x.isString()) return strings::scalar(strings::elemRef(x, idx), mr);
             if (x.isCell()) return cells::at(x, idx);
             return Value::scalar(0.0, mr);
@@ -280,7 +281,7 @@ Value compose(const Value &fmt, const Value &x, keel::ArrayRef<Value> opts, keel
             } else if (v.isCell()) {
                 rowVals.push_back(cells::at(v, idx));
             } else if (v.isNumeric() || v.isLogical()) {
-                const keel::ArrayRef<keel::f64> dv = v.viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> dv = coerce::viewDouble(v, scratch);
                 rowVals.push_back(Value::scalar(dv[idx], mr));
             } else {
                 rowVals.push_back(v);

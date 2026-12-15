@@ -95,7 +95,7 @@ Value count(const Value &s, const Value &pat, keel::Allocator *mr)
             const keel::usize r = keel::as<keel::usize>(s.dims().rows());
             const keel::usize c = keel::as<keel::usize>(s.dims().cols());
             auto out = Value::matrix(r, c, ValueType::DOUBLE, mr);
-            keel::f64 *od = out.doubleDataMut();
+            keel::f64 *od = out.dataMut<keel::f64>();
             for (keel::usize i = 0u; i < s.numel(); ++i)
                 od[i] = countOne(cells::at(s, i).asStringRef(), ignoreCase);
             return out;
@@ -104,7 +104,7 @@ Value count(const Value &s, const Value &pat, keel::Allocator *mr)
             const keel::usize r = keel::as<keel::usize>(s.dims().rows());
             const keel::usize c = keel::as<keel::usize>(s.dims().cols());
             auto out = Value::matrix(r, c, ValueType::DOUBLE, mr);
-            keel::f64 *od = out.doubleDataMut();
+            keel::f64 *od = out.dataMut<keel::f64>();
             for (keel::usize i = 0u; i < s.numel(); ++i)
                 od[i] = strings::isMissing(s, i) ? keel::Limits<keel::f64>::quiet_nan()
                                              : countOne(strings::elemRef(s, i), ignoreCase);
@@ -157,13 +157,13 @@ Value count(const Value &s, const Value &pat, keel::ArrayRef<Value> opts, keel::
     };
     if (s.isCell()) {
         auto out = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
+        keel::f64 *od = out.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < s.numel(); ++i) od[i] = countOneIc(cells::at(s, i).asStringRef());
         return out;
     }
     if (s.isString() && !s.isScalar()) {
         auto out = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
+        keel::f64 *od = out.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < s.numel(); ++i) od[i] = countOneIc(strings::elemRef(s, i));
         return out;
     }

@@ -21,6 +21,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::str {
 
@@ -58,10 +59,10 @@ keel::u64 valueToUnsignedBaseBits(const Value &d, keel::usize idx, keel::f64 v,
         return keel::as<keel::u64>(iv) & mask;
     };
     if (d.type() == ValueType::INT64) {
-        return signedToBits(d.int64Data()[idx], 64u);
+        return signedToBits(d.data<keel::i64>()[idx], 64u);
     }
     if (d.type() == ValueType::UINT64) {
-        return d.uint64Data()[idx];
+        return d.data<keel::u64>()[idx];
     }
     if (isSignedIntegerType(d.type())) {
         return signedToBits(keel::as<keel::i64>(v), intBitWidth(d.type()));
@@ -92,7 +93,7 @@ Value vecToBaseMatrix(const Value &d, keel::i32 base, keel::i32 minWidth, keel::
     auto *salloc = scratch.allocator();
     keel::Array<keel::String> rows(salloc);
     rows.reserve(n);
-    const auto dv = d.viewDouble(scratch);
+    const auto dv = coerce::viewDouble(d, scratch);
     keel::i32 maxW = minWidth;
     for (keel::usize i = 0u; i < n; ++i) {
         const keel::u64 bits = valueToUnsignedBaseBits(d, i, dv[i], base, maxW);
@@ -100,7 +101,7 @@ Value vecToBaseMatrix(const Value &d, keel::i32 base, keel::i32 minWidth, keel::
         maxW = keel::max<keel::i32>(maxW, keel::as<keel::i32>(rows.back().size()));
     }
     auto m = Value::matrixUninit(n, keel::as<keel::usize>(maxW), ValueType::CHAR, mr);
-    char *dst = m.charDataMut();
+    char *dst = m.dataMut<char>();
     for (keel::usize r = 0u; r < n; ++r) {
         const keel::i32 pad = maxW - keel::as<keel::i32>(rows[r].size());
         const keel::usize padU = keel::as<keel::usize>(pad);
@@ -166,9 +167,9 @@ Value base2decFixed(const Value &s, keel::i32 base, keel::Allocator *mr)
     const keel::usize rows = keel::as<keel::usize>(s.dims().rows());
     if (s.type() == ValueType::CHAR && rows > 1u) {
         const keel::usize cols = s.numel() / rows;
-        const char *src = s.charData();
+        const char *src = s.data<char>();
         Value out = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
+        keel::f64 *od = out.dataMut<keel::f64>();
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::String row(scratch.allocator());
         row.reserve(cols);
@@ -185,7 +186,7 @@ Value base2decFixed(const Value &s, keel::i32 base, keel::Allocator *mr)
         const keel::usize outR = s.isCell() ? s.numel() : s.dims().rows();
         const keel::usize outC = s.isCell() ? 1u : s.dims().cols();
         Value out = Value::matrix(outR, outC, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
+        keel::f64 *od = out.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
             const keel::StringRef sr = s.isCell() ? cells::at(s, i).asStringRef() : strings::elemRef(s, i);
             od[i] = keel::as<keel::f64>(parseBaseN(sr, base));
@@ -279,9 +280,9 @@ Value hex2num(const Value &s, keel::Allocator *mr)
     const keel::usize rows = keel::as<keel::usize>(s.dims().rows());
     if (s.type() == ValueType::CHAR && rows > 1u) {
         const keel::usize cols = s.numel() / rows;
-        const char *src = s.charData();
+        const char *src = s.data<char>();
         Value out = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
+        keel::f64 *od = out.dataMut<keel::f64>();
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::String row(scratch.allocator());
         row.reserve(cols);
@@ -298,7 +299,7 @@ Value hex2num(const Value &s, keel::Allocator *mr)
         const keel::usize outR = s.isCell() ? s.numel() : s.dims().rows();
         const keel::usize outC = s.isCell() ? 1u : s.dims().cols();
         Value out = Value::matrix(outR, outC, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
+        keel::f64 *od = out.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
             const keel::StringRef sr = s.isCell() ? cells::at(s, i).asStringRef() : strings::elemRef(s, i);
             od[i] = hexBitsToDouble(sr);
@@ -323,9 +324,9 @@ Value num2hex(const Value &x, keel::Allocator *mr)
     if (n == 0u) return Value::matrix(0u, W, ValueType::CHAR, mr);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
     Value m = Value::matrix(n, W, ValueType::CHAR, mr);
-    char *dst = m.charDataMut();
+    char *dst = m.dataMut<char>();
     for (keel::usize i = 0u; i < n; ++i) {
         const keel::u64 bits = single
             ? keel::as<keel::u64>(keel::bit_cast<keel::u32>(keel::as<keel::f32>(xv[i])))

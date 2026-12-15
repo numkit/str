@@ -8,6 +8,7 @@
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 #include <keel/array.h>
 #include <keel/math.h>
@@ -35,20 +36,20 @@ TEST(StrCppApiTest, ComparisonsAndPredicates)
 
     const Value letterMask = str::isletter(Value::fromString("a1b "));
     EXPECT_EQ(letterMask.numel(), 4u);
-    EXPECT_EQ(letterMask.logicalData()[0], 1u);
-    EXPECT_EQ(letterMask.logicalData()[1], 0u);
-    EXPECT_EQ(letterMask.logicalData()[2], 1u);
-    EXPECT_EQ(letterMask.logicalData()[3], 0u);
+    EXPECT_EQ(letterMask.logicalSpan().data()[0], 1u);
+    EXPECT_EQ(letterMask.logicalSpan().data()[1], 0u);
+    EXPECT_EQ(letterMask.logicalSpan().data()[2], 1u);
+    EXPECT_EQ(letterMask.logicalSpan().data()[3], 0u);
 
     const Value spaceMask = str::isspace(Value::fromString("a \t"));
-    EXPECT_EQ(spaceMask.logicalData()[0], 0u);
-    EXPECT_EQ(spaceMask.logicalData()[1], 1u);
-    EXPECT_EQ(spaceMask.logicalData()[2], 1u);
+    EXPECT_EQ(spaceMask.logicalSpan().data()[0], 0u);
+    EXPECT_EQ(spaceMask.logicalSpan().data()[1], 1u);
+    EXPECT_EQ(spaceMask.logicalSpan().data()[2], 1u);
 
     const Value hexMask = str::isstrprop(Value::fromString("0fZ"), "xdigit");
-    EXPECT_EQ(hexMask.logicalData()[0], 1u);
-    EXPECT_EQ(hexMask.logicalData()[1], 1u);
-    EXPECT_EQ(hexMask.logicalData()[2], 0u);
+    EXPECT_EQ(hexMask.logicalSpan().data()[0], 1u);
+    EXPECT_EQ(hexMask.logicalSpan().data()[1], 1u);
+    EXPECT_EQ(hexMask.logicalSpan().data()[2], 0u);
 
     EXPECT_TRUE(str::isstringscalar(numkit::strings::scalar("ok")).toBool());
     EXPECT_TRUE(str::isStringScalar(numkit::strings::scalar("ok")).toBool());
@@ -127,9 +128,9 @@ TEST(StrCppApiTest, EditingSearchAndExtraction)
     EXPECT_DOUBLE_EQ(str::count(Value::fromString("ababab"), Value::fromString("aba")).toScalar(), 1.0);
     const Value sf = str::strfind(Value::fromString("abababa"), Value::fromString("aba"));
     EXPECT_EQ(sf.numel(), 3u);
-    EXPECT_DOUBLE_EQ(sf.doubleData()[0], 1.0);
-    EXPECT_DOUBLE_EQ(sf.doubleData()[1], 3.0);
-    EXPECT_DOUBLE_EQ(sf.doubleData()[2], 5.0);
+    EXPECT_DOUBLE_EQ(sf.data<keel::f64>()[0], 1.0);
+    EXPECT_DOUBLE_EQ(sf.data<keel::f64>()[1], 3.0);
+    EXPECT_DOUBLE_EQ(sf.data<keel::f64>()[2], 5.0);
     EXPECT_EQ(str::findstr(Value::fromString("ab"), Value::fromString("abab")).numel(), 2u);
 
     EXPECT_EQ(str::strrep(Value::fromString("foo bar foo"), Value::fromString("foo"), Value::fromString("baz")).asStringRef(), "baz bar baz");
@@ -156,10 +157,10 @@ TEST(StrCppApiTest, FormattingAndConversions)
     EXPECT_EQ(str::int2str(Value::scalar(3.6)).asStringRef(), "4");
 
     Value mat = Value::matrix(2u, 2u);
-    mat.doubleDataMut()[0] = 1.0;
-    mat.doubleDataMut()[1] = 3.0;
-    mat.doubleDataMut()[2] = 2.0;
-    mat.doubleDataMut()[3] = 4.0;
+    mat.dataMut<keel::f64>()[0] = 1.0;
+    mat.dataMut<keel::f64>()[1] = 3.0;
+    mat.dataMut<keel::f64>()[2] = 2.0;
+    mat.dataMut<keel::f64>()[3] = 4.0;
     EXPECT_EQ(str::mat2str(mat).asStringRef(), "[1 2;3 4]");
 
     const Value comp = str::compose(numkit::strings::scalar("%d:%d"), mat);
@@ -171,8 +172,8 @@ TEST(StrCppApiTest, FormattingAndConversions)
     EXPECT_DOUBLE_EQ(str::str2double(Value::fromString("1,234.5")).toScalar(), 1234.5);
     const Value cz = str::str2double(Value::fromString("3 - 4i"));
     EXPECT_TRUE(cz.isComplex());
-    EXPECT_DOUBLE_EQ(cz.toComplex().real(), 3.0);
-    EXPECT_DOUBLE_EQ(cz.toComplex().imag(), -4.0);
+    EXPECT_DOUBLE_EQ(numkit::coerce::toComplex(cz).real(), 3.0);
+    EXPECT_DOUBLE_EQ(numkit::coerce::toComplex(cz).imag(), -4.0);
 
     const Value s1 = str::convertCharsToStrings(Value::fromString("abc"));
     EXPECT_TRUE(s1.isString());
@@ -217,8 +218,8 @@ TEST(StrCppApiTest, RegexEngine)
 
     auto [st, en, te, m, tok, names, sp] = str::regexp<7u>(text, pat);
     EXPECT_EQ(st.numel(), 2u);
-    EXPECT_DOUBLE_EQ(st.doubleData()[0], 1.0);
-    EXPECT_DOUBLE_EQ(en.doubleData()[0], 6.0);
+    EXPECT_DOUBLE_EQ(st.data<keel::f64>()[0], 1.0);
+    EXPECT_DOUBLE_EQ(en.data<keel::f64>()[0], 6.0);
     EXPECT_EQ(numkit::cells::at(m, 0u).asStringRef(), "foo=12");
     EXPECT_EQ(numkit::cells::at(m, 1u).asStringRef(), "bar=345");
     EXPECT_EQ(numkit::cells::at(numkit::cells::at(tok, 0u), 0u).asStringRef(), "foo");

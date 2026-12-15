@@ -136,14 +136,14 @@ Value str2double(const Value &s, keel::Allocator *mr)
         }
         if (anyComplex) {
             Value out = Value::matrix(r, c, ValueType::COMPLEX, mr);
-            keel::c64 *od = out.complexDataMut();
+            keel::c64 *od = out.dataMut<keel::c64>();
             for (keel::usize i = 0u; i < n; ++i) {
                 od[i] = keel::c64(res[i].re, res[i].im);
             }
             return out;
         }
         Value out = Value::matrix(r, c, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
+        keel::f64 *od = out.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < n; ++i) {
             od[i] = res[i].re;
         }
@@ -153,7 +153,7 @@ Value str2double(const Value &s, keel::Allocator *mr)
     const Str2DoubleResult res = str2doubleParse(s.asStringRef());
     if (res.isComplex) {
         Value out = Value::matrix(1u, 1u, ValueType::COMPLEX, mr);
-        out.complexDataMut()[0] = keel::c64(res.re, res.im);
+        out.dataMut<keel::c64>()[0] = keel::c64(res.re, res.im);
         return out;
     }
     return Value::scalar(res.re, mr);

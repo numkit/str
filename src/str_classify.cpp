@@ -20,6 +20,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::str {
 
@@ -38,7 +39,7 @@ Value applyCharPredScalar(keel::StringRef str, const Dims &dims, bool useDims,
             return Value::forDims(dims, ValueType::LOGICAL, mr);
         }
         auto r = Value::forDimsUninit(dims, ValueType::LOGICAL, mr);
-        keel::u8 *rd = r.logicalDataMut();
+        keel::u8 *rd = r.logicalSpanMut().data();
         const keel::usize count = keel::min(str.size(), r.numel());
         for (keel::usize i = 0u; i < count; ++i) {
             rd[i] = pred(str[i]) ? 1u : 0u;
@@ -49,7 +50,7 @@ Value applyCharPredScalar(keel::StringRef str, const Dims &dims, bool useDims,
         return Value::matrix(0u, 0u, ValueType::LOGICAL, mr);
     }
     auto r = Value::matrixUninit(1u, str.size(), ValueType::LOGICAL, mr);
-    keel::u8 *rd = r.logicalDataMut();
+    keel::u8 *rd = r.logicalSpanMut().data();
     for (keel::usize i = 0u; i < str.size(); ++i) {
         rd[i] = pred(str[i]) ? 1u : 0u;
     }
@@ -62,9 +63,9 @@ Value applyNumericCharPred(const Value &s, CharPredFn pred, keel::Allocator *mr)
         return Value::forDims(s.dims(), ValueType::LOGICAL, mr);
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> vals = s.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> vals = coerce::viewDouble(s, scratch);
     auto r = Value::forDimsUninit(s.dims(), ValueType::LOGICAL, mr);
-    keel::u8 *rd = r.logicalDataMut();
+    keel::u8 *rd = r.logicalSpanMut().data();
     for (keel::usize i = 0u; i < vals.size(); ++i) {
         const keel::f64 v = vals[i];
         bool hit = false;

@@ -10,6 +10,7 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <keel/utf8.h>
+#include <keel/arena.h>
 
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/datatypes.hpp>
@@ -89,8 +90,8 @@ Value upper(const Value &s, keel::Allocator *mr)
     if (s.isChar()) {
         if (s.isEmpty()) return s;
         Value out = Value::forDimsUninit(s.dims(), ValueType::CHAR, mr);
-        const char *src = s.charData();
-        char *dst = out.charDataMut();
+        const char *src = s.data<char>();
+        char *dst = out.dataMut<char>();
         for (keel::usize i = 0u; i < s.numel(); ++i)
             dst[i] = keel::to_ascii_upper(src[i]);
         return out;
@@ -110,8 +111,8 @@ Value lower(const Value &s, keel::Allocator *mr)
     if (s.isChar()) {
         if (s.isEmpty()) return s;
         Value out = Value::forDimsUninit(s.dims(), ValueType::CHAR, mr);
-        const char *src = s.charData();
-        char *dst = out.charDataMut();
+        const char *src = s.data<char>();
+        char *dst = out.dataMut<char>();
         for (keel::usize i = 0u; i < s.numel(); ++i)
             dst[i] = keel::to_ascii_lower(src[i]);
         return out;
@@ -156,7 +157,7 @@ Value deblank(const Value &s, keel::Allocator *mr)
     if (s.isChar() && s.dims().rows() > 1u) {
         const keel::usize nr = s.dims().rows();
         const keel::usize nc = s.dims().cols();
-        const char *src = s.charData();
+        const char *src = s.data<char>();
         keel::usize keepCols = nc;
         while (keepCols > 0u) {
             bool allBlank = true;
@@ -171,7 +172,7 @@ Value deblank(const Value &s, keel::Allocator *mr)
         }
         Value out = Value::matrix(nr, keepCols, ValueType::CHAR, mr);
         if (keepCols > 0u)
-            keel::mem_copy(out.charDataMut(), src, nr * keepCols);
+            keel::mem_copy(out.dataMut<char>(), src, nr * keepCols);
         return out;
     }
     auto op = [&](keel::StringRef r) -> keel::String {
@@ -334,7 +335,7 @@ Value strjust(const Value &M, keel::StringRef side, keel::Allocator *mr)
     }
 
     Value res = Value::matrix(rows, cols, ValueType::CHAR, mr);
-    char *out = res.charDataMut();
+    char *out = res.dataMut<char>();
     keel::mem_set(out, ' ', rows * cols);
     for (keel::usize r = 0u; r < rows; ++r) {
         keel::usize firstNonSp = cols;
@@ -394,7 +395,7 @@ Value strlength(const Value &s, keel::Allocator *mr)
             return Value::scalar(keel::as<keel::f64>(strings::elemRef(s, 0u).size()), mr);
         }
         auto result = Value::like(s, ValueType::DOUBLE, mr);
-        keel::f64 *rd = result.doubleDataMut();
+        keel::f64 *rd = result.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
             rd[i] = strings::isMissing(s, i)
                 ? keel::Limits<keel::f64>::quiet_nan()
@@ -404,7 +405,7 @@ Value strlength(const Value &s, keel::Allocator *mr)
     }
     if (s.isCell()) {
         auto result = Value::matrix(s.dims().rows(), s.dims().cols(), ValueType::DOUBLE, mr);
-        keel::f64 *rd = result.doubleDataMut();
+        keel::f64 *rd = result.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
             const Value &el = cells::at(s, i);
             if (!el.isText()) {
