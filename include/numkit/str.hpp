@@ -9,6 +9,7 @@
 #include <keel/string.h>
 
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_out.hpp>
 
 #ifndef NUMKIT_STR_API
 #  if defined(_WIN32) || defined(__CYGWIN__)
