@@ -130,7 +130,7 @@ keel::Array<BetweenMatch> findAllBetweenPairs(keel::StringRef ss,
     return matches;
 }
 
-bool parseBetweenBoundaries(keel::ArrayRef<Value> opts, keel::usize baseArity, const char *fn)
+bool parseBetweenBoundaries(keel::ArrayRef<Value> opts, keel::usize baseArity, keel::StringRef fn)
 {
     if (opts.empty()) {
         return false;

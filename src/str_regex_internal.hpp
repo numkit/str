@@ -31,13 +31,13 @@ struct MatlabRegexConfig {
 
 keel::regex::Regex compileMatlabRegex(keel::StringRef pat,
                                       const keel::regex::RegexOptions &opts,
-                                      const char *fnName,
+                                      keel::StringRef fnName,
                                       keel::Allocator *alloc);
 
 void parseMatlabRegexOptions(keel::ArrayRef<Value> opts,
                              bool defaultIgnoreCase,
                              bool forReplace,
-                             const char *fnName,
+                             keel::StringRef fnName,
                              keel::Allocator *salloc,
                              MatlabRegexConfig &out);
 

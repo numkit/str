@@ -257,7 +257,7 @@ bool isContainerArg(const Value &v) noexcept
 }
 
 keel::StringRef extractElemText(const Value &v, keel::usize idx, bool &isStrElem,
-                                keel::String &tmpBuf, const char *fn, keel::Allocator *salloc)
+                                keel::String &tmpBuf, keel::StringRef fn, keel::Allocator *salloc)
 {
     if (v.isCell()) {
         const Value &el = cells::at(v, idx);
@@ -283,7 +283,7 @@ keel::StringRef extractElemText(const Value &v, keel::usize idx, bool &isStrElem
 }
 
 void regexpDispatch(const Value &s, const Value &pat, keel::ArrayRef<Value> opts,
-                    keel::MutArrayRef<Value> outs, bool ignoreCaseDefault, const char *fn,
+                    keel::MutArrayRef<Value> outs, bool ignoreCaseDefault, keel::StringRef fn,
                     keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -292,7 +292,7 @@ void regexpDispatch(const Value &s, const Value &pat, keel::ArrayRef<Value> opts
     detail::MatlabRegexConfig cfg(salloc);
     detail::parseMatlabRegexOptions(opts, ignoreCaseDefault, false, fn, salloc, cfg);
 
-    static constexpr const char *kOrder[] = {
+    static constexpr keel::StringRef kOrder[] = {
         "start", "end", "tokenExtents", "match", "tokens", "names", "split"
     };
     keel::SmallArray<keel::StringRef, 8> keys;
@@ -304,7 +304,7 @@ void regexpDispatch(const Value &s, const Value &pat, keel::ArrayRef<Value> opts
     } else {
         if (outs.size() > 7u)
             throw Error("Too many output arguments.", 0, 0, fn, "", keel::format("numkit:{}:nargout", fn));
-        for (const char *k : kOrder)
+        for (const keel::StringRef k : kOrder)
             keys.push_back(k);
     }
     const keel::usize k = outs.empty() ? 1u : keel::min<keel::usize>(outs.size(), keys.size());

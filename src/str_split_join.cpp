@@ -49,7 +49,7 @@ void splitKeepEmpty(keel::StringRef s, keel::StringRef delim,
     }
 }
 
-keel::usize parsePositiveDim(const Value &dimVal, const char *fn)
+keel::usize parsePositiveDim(const Value &dimVal, keel::StringRef fn)
 {
     if (!dimVal.isScalar() || dimVal.isComplex() ||
         (!dimVal.isNumeric() && !dimVal.isLogical())) {

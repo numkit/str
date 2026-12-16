@@ -23,7 +23,7 @@ namespace numkit::str {
 
 namespace {
 
-keel::String readSide(const Value &side, const char *def)
+keel::String readSide(const Value &side, keel::StringRef def)
 {
     if (side.isEmpty()) {
         return keel::String::from(def);
@@ -90,7 +90,7 @@ Value upper(const Value &s, keel::Allocator *mr)
     if (s.isChar()) {
         if (s.isEmpty()) return s;
         Value out = Value::forDimsUninit(s.dims(), ValueType::CHAR, mr);
-        const char *src = s.data<char>();
+        const keel::ArrayRef<char> src = s.span<char>();
         char *dst = out.dataMut<char>();
         for (keel::usize i = 0u; i < s.numel(); ++i)
             dst[i] = keel::to_ascii_upper(src[i]);
@@ -111,7 +111,7 @@ Value lower(const Value &s, keel::Allocator *mr)
     if (s.isChar()) {
         if (s.isEmpty()) return s;
         Value out = Value::forDimsUninit(s.dims(), ValueType::CHAR, mr);
-        const char *src = s.data<char>();
+        const keel::ArrayRef<char> src = s.span<char>();
         char *dst = out.dataMut<char>();
         for (keel::usize i = 0u; i < s.numel(); ++i)
             dst[i] = keel::to_ascii_lower(src[i]);
@@ -157,7 +157,7 @@ Value deblank(const Value &s, keel::Allocator *mr)
     if (s.isChar() && s.dims().rows() > 1u) {
         const keel::usize nr = s.dims().rows();
         const keel::usize nc = s.dims().cols();
-        const char *src = s.data<char>();
+        const keel::ArrayRef<char> src = s.span<char>();
         keel::usize keepCols = nc;
         while (keepCols > 0u) {
             bool allBlank = true;
@@ -172,7 +172,7 @@ Value deblank(const Value &s, keel::Allocator *mr)
         }
         Value out = Value::matrix(nr, keepCols, ValueType::CHAR, mr);
         if (keepCols > 0u)
-            keel::mem_copy(out.dataMut<char>(), src, nr * keepCols);
+            keel::mem_copy(out.dataMut<char>(), src.data(), nr * keepCols);
         return out;
     }
     auto op = [&](keel::StringRef r) -> keel::String {

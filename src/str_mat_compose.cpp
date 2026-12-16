@@ -40,10 +40,11 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
         }
         const keel::usize R = x.dims().rows();
         const keel::usize C = x.dims().cols();
-        const char *cd = (x.numel() > 0u) ? x.data<char>() : nullptr;
+        const keel::ArrayRef<char> cd = x.span<char>();
         auto appendQuotedRow = [&](keel::String &dst, keel::usize r) {
             dst.push_back('\'');
-            for (keel::usize c = 0u; c < C; ++c) {
+            const keel::usize cols = (R == 0u) ? 0u : C;
+            for (keel::usize c = 0u; c < cols; ++c) {
                 const char ch = cd[c * R + r];
                 if (ch == '\'') dst.push_back('\'');
                 dst.push_back(ch);
@@ -75,7 +76,7 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
     const keel::usize C = d.cols();
 
     if (x.isLogical()) {
-        auto fmtL = [](bool v) -> const char * { return v ? "true" : "false"; };
+        auto fmtL = [](bool v) -> keel::StringRef { return v ? "true" : "false"; };
         if (x.isScalar()) return Value::fromString(fmtL(x.toScalar() != 0.0), mr);
         const keel::u8 *ld = x.logicalSpan().data();
         keel::String out;

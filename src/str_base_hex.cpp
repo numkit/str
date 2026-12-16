@@ -167,7 +167,7 @@ Value base2decFixed(const Value &s, keel::i32 base, keel::Allocator *mr)
     const keel::usize rows = keel::as<keel::usize>(s.dims().rows());
     if (s.type() == ValueType::CHAR && rows > 1u) {
         const keel::usize cols = s.numel() / rows;
-        const char *src = s.data<char>();
+        const keel::ArrayRef<char> src = s.span<char>();
         Value out = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
         keel::f64 *od = out.dataMut<keel::f64>();
         keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -280,7 +280,7 @@ Value hex2num(const Value &s, keel::Allocator *mr)
     const keel::usize rows = keel::as<keel::usize>(s.dims().rows());
     if (s.type() == ValueType::CHAR && rows > 1u) {
         const keel::usize cols = s.numel() / rows;
-        const char *src = s.data<char>();
+        const keel::ArrayRef<char> src = s.span<char>();
         Value out = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
         keel::f64 *od = out.dataMut<keel::f64>();
         keel::ArenaTemp scratch = keel::get_scratch(mr);

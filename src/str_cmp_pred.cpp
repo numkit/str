@@ -26,7 +26,7 @@ namespace {
 
 template <class Pred>
 Value strCmpElementwise(const Value &a, const Value &b, Pred cmp,
-                        const char *fn, keel::Allocator *mr)
+                        keel::StringRef fn, keel::Allocator *mr)
 {
     auto isArr = [](const Value &v) {
         return v.isCell() || (v.isString() && !v.isScalar());
@@ -231,7 +231,7 @@ Value strmatch(const Value &patVal, const Value &arr, const Value &mode, keel::A
     } else if (arr.isChar()) {
         const keel::usize R = arr.dims().rows();
         const keel::usize C = arr.dims().cols();
-        const char *cd = arr.data<char>();
+        const keel::ArrayRef<char> cd = arr.span<char>();
         for (keel::usize r = 0u; r < R; ++r) {
             keel::String s(scratch.allocator());
             s.reserve(C);

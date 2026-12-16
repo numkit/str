@@ -26,7 +26,7 @@ namespace detail {
 
 keel::regex::Regex compileMatlabRegex(keel::StringRef pat,
                                       const keel::regex::RegexOptions &opts,
-                                      const char *fnName,
+                                      keel::StringRef fnName,
                                       keel::Allocator *alloc)
 {
     auto res = keel::regex::Regex::compile(pat, opts, alloc);
@@ -41,7 +41,7 @@ keel::regex::Regex compileMatlabRegex(keel::StringRef pat,
 void parseMatlabRegexOptions(keel::ArrayRef<Value> opts,
                              bool defaultIgnoreCase,
                              bool forReplace,
-                             const char *fnName,
+                             keel::StringRef fnName,
                              keel::Allocator *salloc,
                              MatlabRegexConfig &out)
 {

@@ -64,7 +64,7 @@ keel::StringRef extractPartElem(const Value &p, keel::usize idx,
 }
 
 Value concatTextImpl(keel::ArrayRef<Value> parts, bool stripCharTrailingWs,
-                     const char *fn, keel::Allocator *mr)
+                     keel::StringRef fn, keel::Allocator *mr)
 {
     bool anyString = false;
     bool anyCell = false;
