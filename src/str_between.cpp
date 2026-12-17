@@ -141,8 +141,8 @@ bool parseBetweenBoundaries(keel::ArrayRef<Value> opts, keel::usize baseArity, k
         }
         argcheck::checkNargin(baseArity + opts.size(), baseArity, baseArity, fn);
     }
-    argcheck::expectedChoice(opts[0], {"boundaries"},
-                             keel::as<keel::i32>(baseArity + 1u), "Name", fn);
+    keel::discard(argcheck::expectedChoice(opts[0], {"boundaries"},
+                                           keel::as<keel::i32>(baseArity + 1u), "Name", fn));
     const keel::usize b = argcheck::expectedChoice(
         opts[1], {"inclusive", "exclusive"},
         keel::as<keel::i32>(baseArity + 2u), "Boundaries", fn);

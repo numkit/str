@@ -54,7 +54,7 @@ keel::u64 valueToUnsignedBaseBits(const Value &d, keel::usize idx, keel::f64 v,
             throw Error("dec2*: value must be non-negative",
                         0, 0, "dec2", "", "numkit:dec2:negative");
         }
-        const keel::u64 mask = (bits >= 64u) ? keel::Limits<keel::u64>::kMax : keel::low_bits_mask<keel::u64>(bits);
+        const keel::u64 mask = (bits >= 64u) ? keel::Limits<keel::u64>::kMax : keel::low_bits_mask<keel::u64>(keel::as<keel::u32>(bits));
         autoMinWidth = keel::max<keel::i32>(autoMinWidth, (base == 2) ? keel::as<keel::i32>(bits) : keel::as<keel::i32>(bits / 4u));
         return keel::as<keel::u64>(iv) & mask;
     };
@@ -238,7 +238,7 @@ Value dec2base(const Value &d, keel::i32 base, keel::i32 minDigits, keel::Alloca
 Value dec2base(const Value &d, const Value &baseVal, const Value &minDigits, keel::Allocator *mr)
 {
     const keel::f64 bv = argcheck::expectedReal(baseVal, 2, "base", "dec2base");
-    argcheck::expectedInteger(bv, 2, "base", "dec2base");
+    keel::discard(argcheck::expectedInteger(bv, 2, "base", "dec2base"));
     argcheck::expectedBetween(bv, 2.0, 36.0, 2, "base", "dec2base");
     const keel::i32 base = keel::as<keel::i32>(bv);
     const keel::i32 len = (!minDigits.isEmpty())
@@ -260,7 +260,7 @@ Value base2dec(const Value &s, keel::i32 base, keel::Allocator *mr)
 Value base2dec(const Value &s, const Value &baseVal, keel::Allocator *mr)
 {
     const keel::f64 bv = argcheck::expectedReal(baseVal, 2, "base", "base2dec");
-    argcheck::expectedInteger(bv, 2, "base", "base2dec");
+    keel::discard(argcheck::expectedInteger(bv, 2, "base", "base2dec"));
     argcheck::expectedBetween(bv, 2.0, 36.0, 2, "base", "base2dec");
     return base2dec(s, keel::as<keel::i32>(bv), mr);
 }
