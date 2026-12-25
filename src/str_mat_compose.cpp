@@ -34,7 +34,7 @@ Value mat2str(const Value &x, keel::Allocator *mr)
 Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
 {
     if (x.isChar()) {
-        if (x.dims().ndim() > 2u) {
+        if (x.dims().ndim() > 2) {
             throw Error("mat2str: only 2-D inputs are supported",
                         0, 0, "mat2str", "", "numkit:mat2str:rank");
         }
@@ -68,7 +68,7 @@ Value mat2str(const Value &x, keel::i32 precision, keel::Allocator *mr)
 
     if (x.isEmpty()) return Value::fromString("[]", mr);
     const auto &d = x.dims();
-    if (d.ndim() > 2u) {
+    if (d.ndim() > 2) {
         throw Error("mat2str: only 2-D inputs are supported",
                     0, 0, "mat2str", "", "numkit:mat2str:rank");
     }
