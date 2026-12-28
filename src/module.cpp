@@ -258,8 +258,7 @@ constexpr BuiltinEntry kLangOnOffEntries[] = {
 
 void install(PluginContext &ctx)
 {
-    ctx.registerFunctions("str", keel::ArrayRef<BuiltinEntry>(kStrEntries));
-    ctx.registerFunctions("", keel::ArrayRef<BuiltinEntry>(kStrEntries));
+    ctx.registerFunctions("str", keel::ArrayRef<BuiltinEntry>(kStrEntries), ExportScope::CoreBuiltin);
     ctx.registerFunctions("char", keel::ArrayRef<BuiltinEntry>(kCharNsEntries));
     ctx.registerFunctions("string", keel::ArrayRef<BuiltinEntry>(kStringNsEntries));
     ctx.registerFunctions("lang", keel::ArrayRef<BuiltinEntry>(kLangStrEntries));
