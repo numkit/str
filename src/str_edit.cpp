@@ -388,18 +388,21 @@ Value reverse(const Value &s, keel::Allocator *mr)
 
 Value strlength(const Value &s, keel::Allocator *mr)
 {
+    auto textCharLen = [](keel::StringRef r) noexcept -> keel::f64 {
+        return keel::as<keel::f64>(keel::utf8_validate(r) ? keel::utf8_codepoint_count(r) : r.size());
+    };
     if (s.isString()) {
         if (s.isScalar()) {
             if (strings::isMissing(s, 0u))
                 return Value::scalar(keel::Limits<keel::f64>::quiet_nan(), mr);
-            return Value::scalar(keel::as<keel::f64>(strings::elemRef(s, 0u).size()), mr);
+            return Value::scalar(textCharLen(strings::elemRef(s, 0u)), mr);
         }
         auto result = Value::like(s, ValueType::DOUBLE, mr);
         keel::f64 *rd = result.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < s.numel(); ++i) {
             rd[i] = strings::isMissing(s, i)
                 ? keel::Limits<keel::f64>::quiet_nan()
-                : keel::as<keel::f64>(strings::elemRef(s, i).size());
+                : textCharLen(strings::elemRef(s, i));
         }
         return result;
     }
@@ -414,12 +417,16 @@ Value strlength(const Value &s, keel::Allocator *mr)
             }
             if (el.isString() && el.numel() == 1u && strings::isMissing(el, 0u))
                 rd[i] = keel::Limits<keel::f64>::quiet_nan();
+            else if (el.isChar() && el.dims().rows() > 1u)
+                rd[i] = keel::as<keel::f64>(el.numel());
             else
-                rd[i] = keel::as<keel::f64>(el.isChar() ? el.numel() : el.asStringRef().size());
+                rd[i] = textCharLen(el.asStringRef());
         }
         return result;
     }
     if (s.isChar()) {
+        if (s.dims().rows() <= 1u)
+            return Value::scalar(textCharLen(s.asStringRef()), mr);
         return Value::scalar(keel::as<keel::f64>(s.numel()), mr);
     }
     throw Error("Input must be a string or char array", 0, 0, "strlength", "",
